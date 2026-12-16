@@ -27,3 +27,13 @@ def test_browser_capture_uses_remote_chromium_only():
     assert ".launch(" not in cloner
     assert "playwright install chromium" not in setup
     assert "ensure_managed_chromium" not in setup
+
+
+def test_web_search_is_not_in_settings_but_remains_available_in_tools_menu():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "js" / "script.js").read_text(encoding="utf-8")
+    assert "webSearchSettingsToggle" not in html
+    assert 'settings-card-title">Web search</div>' not in html
+    assert "webSearchSettingsToggle" not in script
+    assert "webSearchMenuItem" in script
+    assert "Web Search" in script

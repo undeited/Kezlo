@@ -89,7 +89,7 @@ def test_remote_browser_requires_secure_browserless_websocket_endpoint(monkeypat
 def test_browserless_function_endpoint_uses_https_and_preserves_token(monkeypatch):
     import kezlo_browser_runtime
     monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "wss://production-sfo.browserless.io?token=secret&blockAds=true")
-    assert kezlo_browser_runtime.remote_browser_function_endpoint() == "https://production-sfo.browserless.io/function?token=secret&blockAds=true"
+    assert kezlo_browser_runtime.remote_browser_function_endpoint() == "https://production-sfo.browserless.io/function?token=secret&blockAds=true&timeout=52000"
 
 
 def test_remote_browser_rejects_non_websocket_endpoint(monkeypatch):
@@ -106,6 +106,11 @@ def test_browser_capture_function_uses_browserless_and_no_local_playwright_drive
     assert "page.setRequestInterception(true)" in code
     assert "return zipFiles" in code
     assert "connect_over_cdp" not in code
+    assert "node:dns/promises" not in code
+    assert "node:net" not in code
+    assert "node:path" not in code
+    assert __import__("re").search(r"\bBuffer\.", code) is None
+    assert "new Uint8Array" in code
 
 
 def test_browserless_zip_parser_reads_metadata():
@@ -153,7 +158,7 @@ def test_browserless_clone_posts_function_to_provider_and_returns_verified_zip(m
     monkeypatch.setattr(browser_website_cloner, "_safe_http_url", lambda value: value)
     monkeypatch.setattr(browser_website_cloner, "urlopen", fake_urlopen)
     result = browser_website_cloner.clone_with_browser("https://example.com/")
-    assert calls["url"] == "https://production-sfo.browserless.io/function?token=secret"
+    assert calls["url"] == "https://production-sfo.browserless.io/function?token=secret&timeout=52000"
     assert calls["payload"]["context"]["startUrl"] == "https://example.com/"
     assert "page.setRequestInterception(true)" in calls["payload"]["code"]
     assert result["files"] == 1
@@ -219,3 +224,35 @@ def test_website_clone_internal_errors_include_safe_reference_and_type():
     assert "RuntimeError" in payload["error"]
     assert "abc123" in payload["error"]
     assert "private detail" not in payload["error"]
+
+
+def test_browserless_http_400_includes_provider_detail_without_token(monkeypatch):
+    import io
+    import browser_website_cloner
+    from urllib.error import HTTPError
+    from kezlo_browser_runtime import BrowserFunctionRejected
+
+    def fake_urlopen(request, timeout):
+        raise HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(b'{"error":"Unsupported import node:dns/promises; token=bodysecret"}'))
+
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "wss://production-sfo.browserless.io?token=topsecret")
+    monkeypatch.setattr(browser_website_cloner, "_safe_http_url", lambda value: value)
+    monkeypatch.setattr(browser_website_cloner, "urlopen", fake_urlopen)
+    with pytest.raises(BrowserFunctionRejected, match="Unsupported import node:dns/promises") as failure:
+        browser_website_cloner.clone_with_browser("https://example.com/")
+    assert "bodysecret" not in str(failure.value)
+    assert "[redacted]" in str(failure.value)
+
+
+def test_browser_function_rejection_maps_to_bad_gateway():
+    from server import classify_website_clone_failure
+    from kezlo_browser_runtime import BrowserFunctionRejected
+    status, payload = classify_website_clone_failure(BrowserFunctionRejected("Browserless rejected the function."), "ref123")
+    assert status == 502
+    assert payload["code"] == "browser_function_rejected"
+
+
+def test_browserless_function_endpoint_preserves_existing_timeout(monkeypatch):
+    import kezlo_browser_runtime
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "wss://production-sfo.browserless.io?token=secret&timeout=30000")
+    assert kezlo_browser_runtime.remote_browser_function_endpoint() == "https://production-sfo.browserless.io/function?token=secret&timeout=30000"

@@ -1,33 +1,65 @@
-import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
-import path from "node:path";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8");
 
-const blockedIPv4 = new BlockList();
-for (const [network, prefix] of [
-  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
-  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
-  ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
-  ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]
-]) blockedIPv4.addSubnet(network, prefix, "ipv4");
-const globalIPv6 = new BlockList();
-globalIPv6.addSubnet("2000::", 3, "ipv6");
-const blockedIPv6 = new BlockList();
-for (const [network, prefix] of [["2001:db8::", 32], ["2001:10::", 28], ["2002::", 16], ["3fff::", 20]]) blockedIPv6.addSubnet(network, prefix, "ipv6");
+function normalizeHost(value) {
+  return String(value || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+}
+
+function isPublicIPv4(value) {
+  const parts = value.split(".");
+  if (parts.length !== 4) return false;
+  const bytes = parts.map(part => /^\d{1,3}$/.test(part) ? Number(part) : -1);
+  if (bytes.some(part => part < 0 || part > 255)) return false;
+  const [a, b, c] = bytes;
+  const blocked =
+    a === 0 || a === 10 || a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 192 && b === 0 && c === 2) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224;
+  return !blocked;
+}
+
+function isPublicIPv6(value) {
+  const host = value.toLowerCase();
+  if (!host.includes(":")) return false;
+  if (host.startsWith("::ffff:") || host.startsWith("2001:db8:") || host.startsWith("2001:10:") || host.startsWith("2002:") || host.startsWith("3fff:")) return false;
+  const first = Number.parseInt(host.split(":", 1)[0] || "0", 16);
+  return Number.isFinite(first) && first >= 0x2000 && first <= 0x3fff;
+}
 
 function isPublicAddress(value) {
-  const address = value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
-  const family = isIP(address);
-  if (family === 4) return !blockedIPv4.check(address, "ipv4");
-  if (family === 6) return globalIPv6.check(address, "ipv6") && !blockedIPv6.check(address, "ipv6");
-  return false;
+  const host = normalizeHost(value);
+  return host.includes(":") ? isPublicIPv6(host) : isPublicIPv4(host);
 }
 
 const dnsCache = new Map();
 async function isPublicHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (isIP(host)) return isPublicAddress(host);
+  const host = normalizeHost(hostname);
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid")) return false;
+  if (/^\d+(?:\.\d+){3}$/.test(host) || host.includes(":")) return isPublicAddress(host);
   if (!dnsCache.has(host)) {
-    dnsCache.set(host, lookup(host, { all: true, verbatim: true }).then(records => records.length > 0 && records.every(item => isPublicAddress(item.address))).catch(() => false));
+    dnsCache.set(host, (async () => {
+      try {
+        const queries = await Promise.all([1, 28].map(type => fetch(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=${type}`, {
+          headers: { accept: "application/dns-json" },
+          signal: AbortSignal.timeout(2500)
+        })));
+        if (queries.some(response => !response.ok)) return false;
+        const payloads = await Promise.all(queries.map(response => response.json()));
+        const addresses = payloads.flatMap(payload => Array.isArray(payload.Answer) ? payload.Answer.filter(answer => answer.type === 1 || answer.type === 28).map(answer => answer.data) : []);
+        return addresses.length > 0 && addresses.every(isPublicAddress);
+      } catch {
+        return false;
+      }
+    })());
   }
   return dnsCache.get(host);
 }
@@ -43,6 +75,29 @@ function safeSegment(value) {
   return cleaned.startsWith(".") ? `_${cleaned}` : cleaned || "file";
 }
 
+function dirname(value) {
+  const index = value.lastIndexOf("/");
+  return index < 0 ? "." : index === 0 ? "/" : value.slice(0, index);
+}
+
+function basename(value) {
+  return value.slice(value.lastIndexOf("/") + 1);
+}
+
+function extension(value) {
+  const name = basename(value);
+  const index = name.lastIndexOf(".");
+  return index > 0 ? name.slice(index) : "";
+}
+
+function relativePath(fromDirectory, targetPath) {
+  const fromParts = fromDirectory === "." || fromDirectory === "/" ? [] : fromDirectory.split("/").filter(Boolean);
+  const targetParts = targetPath.split("/").filter(Boolean);
+  let common = 0;
+  while (common < fromParts.length && common < targetParts.length && fromParts[common] === targetParts[common]) common++;
+  return [...Array(fromParts.length - common).fill(".."), ...targetParts.slice(common)].join("/");
+}
+
 function responsePath(value, rootHost) {
   const parsed = new URL(value);
   let pathname = parsed.pathname || "/";
@@ -51,14 +106,32 @@ function responsePath(value, rootHost) {
   else if (!pathname.split("/").pop().includes(".")) pathname += "/index.html";
   const segments = pathname.split("/").filter(part => part && part !== "." && part !== "..").map(safeSegment);
   let result = segments.join("/") || "index.html";
-  if (parsed.hostname.toLowerCase().replace(/\.$/, "") !== rootHost) result = `_external/${safeSegment(parsed.hostname.toLowerCase())}/${result}`;
+  if (normalizeHost(parsed.hostname) !== rootHost) result = `_external/${safeSegment(normalizeHost(parsed.hostname))}/${result}`;
   if (parsed.search) {
     const query = parsed.search.slice(1).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 90);
-    const directory = path.posix.dirname(result);
-    const filename = path.posix.basename(result);
-    const extension = path.posix.extname(filename);
-    const changed = extension ? `${filename.slice(0, -extension.length)}__q_${query}${extension}` : `${filename}__q_${query}`;
+    const directory = dirname(result);
+    const filename = basename(result);
+    const ext = extension(result);
+    const changed = ext ? `${filename.slice(0, -ext.length)}__q_${query}${ext}` : `${filename}__q_${query}`;
     result = directory === "." ? changed : `${directory}/${changed}`;
+  }
+  return result;
+}
+
+function asBytes(value) {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  return encoder.encode(String(value ?? ""));
+}
+
+function concatBytes(parts) {
+  const total = parts.reduce((size, part) => size + part.length, 0);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
   }
   return result;
 }
@@ -77,64 +150,77 @@ function zipFiles(files) {
   const centralParts = [];
   let offset = 0;
   const date = new Date();
+  const year = Math.min(2107, Math.max(1980, date.getFullYear()));
   const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
-  const dosDate = ((Math.max(1980, date.getFullYear()) - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+
   for (const [filename, rawData] of files) {
-    const name = Buffer.from(filename.replace(/\\/g, "/"), "utf8");
-    const data = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData);
+    const name = encoder.encode(filename.replace(/\\/g, "/"));
+    const data = asBytes(rawData);
     const checksum = crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6);
-    local.writeUInt16LE(0, 8);
-    local.writeUInt16LE(dosTime, 10);
-    local.writeUInt16LE(dosDate, 12);
-    local.writeUInt32LE(checksum, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    local.writeUInt16LE(0, 28);
+    const local = new Uint8Array(30);
+    const localView = new DataView(local.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x0800, true);
+    localView.setUint16(8, 0, true);
+    localView.setUint16(10, dosTime, true);
+    localView.setUint16(12, dosDate, true);
+    localView.setUint32(14, checksum, true);
+    localView.setUint32(18, data.length, true);
+    localView.setUint32(22, data.length, true);
+    localView.setUint16(26, name.length, true);
+    localView.setUint16(28, 0, true);
     localParts.push(local, name, data);
 
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0x0800, 8);
-    central.writeUInt16LE(0, 10);
-    central.writeUInt16LE(dosTime, 12);
-    central.writeUInt16LE(dosDate, 14);
-    central.writeUInt32LE(checksum, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt16LE(0, 30);
-    central.writeUInt16LE(0, 32);
-    central.writeUInt16LE(0, 34);
-    central.writeUInt16LE(0, 36);
-    central.writeUInt32LE(0, 38);
-    central.writeUInt32LE(offset, 42);
+    const central = new Uint8Array(46);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, 0x0800, true);
+    centralView.setUint16(10, 0, true);
+    centralView.setUint16(12, dosTime, true);
+    centralView.setUint16(14, dosDate, true);
+    centralView.setUint32(16, checksum, true);
+    centralView.setUint32(20, data.length, true);
+    centralView.setUint32(24, data.length, true);
+    centralView.setUint16(28, name.length, true);
+    centralView.setUint16(30, 0, true);
+    centralView.setUint16(32, 0, true);
+    centralView.setUint16(34, 0, true);
+    centralView.setUint16(36, 0, true);
+    centralView.setUint32(38, 0, true);
+    centralView.setUint32(42, offset, true);
     centralParts.push(central, name);
     offset += local.length + name.length + data.length;
   }
-  const centralDirectory = Buffer.concat(centralParts);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(0, 4);
-  end.writeUInt16LE(0, 6);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(centralDirectory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  end.writeUInt16LE(0, 20);
-  return Buffer.concat([...localParts, centralDirectory, end]);
+
+  const centralDirectory = concatBytes(centralParts);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(4, 0, true);
+  endView.setUint16(6, 0, true);
+  endView.setUint16(8, files.length, true);
+  endView.setUint16(10, files.length, true);
+  endView.setUint32(12, centralDirectory.length, true);
+  endView.setUint32(16, offset, true);
+  endView.setUint16(20, 0, true);
+  return concatBytes([...localParts, centralDirectory, end]);
+}
+
+function sameSiteHost(hostname, rootHost) {
+  const host = normalizeHost(hostname);
+  if (host === rootHost) return true;
+  if (rootHost.startsWith("www.")) return host === rootHost.slice(4);
+  return host === `www.${rootHost}`;
 }
 
 export default async ({ page, context }) => {
   const startUrl = String(context.startUrl || "");
   const root = new URL(startUrl);
-  const rootHost = root.hostname.toLowerCase().replace(/\.$/, "");
+  const rootHost = normalizeHost(root.hostname);
   const maxPages = Math.max(1, Math.min(Number(context.maxPages) || 80, 80));
   const maxResources = Math.max(1, Math.min(Number(context.maxResources) || 500, 500));
   const maxFileBytes = Math.max(100000, Math.min(Number(context.maxFileBytes) || 2900000, 2900000));
@@ -157,19 +243,19 @@ export default async ({ page, context }) => {
 
   function saveFile(url, data, contentType) {
     if (Date.now() > deadline || files.size >= maxResources) return false;
-    const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
-    if (buffer.length > maxFileBytes) {
+    const bytes = asBytes(data);
+    if (bytes.length > maxFileBytes) {
       failures.push(`${url} (file too large)`);
       return false;
     }
     const outputPath = responsePath(url, rootHost);
     const previous = files.get(outputPath);
-    const newTotal = totalBytes - (previous ? previous.data.length : 0) + buffer.length;
+    const newTotal = totalBytes - (previous ? previous.data.length : 0) + bytes.length;
     if (newTotal > maxTotalBytes) {
       failures.push(`${url} (site size limit reached)`);
       return false;
     }
-    files.set(outputPath, { url, data: buffer, type: contentType });
+    files.set(outputPath, { url, data: bytes, type: contentType });
     totalBytes = newTotal;
     return true;
   }
@@ -219,10 +305,11 @@ export default async ({ page, context }) => {
         const parsed = new URL(rawUrl);
         if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return request.abort();
         if (!["GET", "HEAD"].includes(request.method())) return request.abort();
-        if (request.isNavigationRequest() && request.frame() === page.mainFrame() && parsed.hostname.toLowerCase().replace(/\.$/, "") !== rootHost) return request.abort();
-        if (!allowedHosts.has(parsed.hostname.toLowerCase().replace(/\.$/, "")) && allowedHosts.size >= 24) return request.abort();
-        if (!(await isPublicHost(parsed.hostname))) return request.abort();
-        allowedHosts.add(parsed.hostname.toLowerCase().replace(/\.$/, ""));
+        const hostname = normalizeHost(parsed.hostname);
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame() && !sameSiteHost(hostname, rootHost)) return request.abort();
+        if (!allowedHosts.has(hostname) && allowedHosts.size >= 24) return request.abort();
+        if (!(await isPublicHost(hostname))) return request.abort();
+        allowedHosts.add(hostname);
         requestCount++;
         return request.continue();
       })();
@@ -247,13 +334,13 @@ export default async ({ page, context }) => {
         await new Promise(resolve => setTimeout(resolve, 150));
         const renderedUrl = cleanUrl(page.url());
         const renderedHtml = await page.content();
-        saveFile(renderedUrl, Buffer.from(renderedHtml, "utf8"), "text/html");
+        saveFile(renderedUrl, encoder.encode(renderedHtml), "text/html");
         const links = await page.$$eval("a[href]", nodes => nodes.map(node => node.href).filter(Boolean)).catch(() => []);
         for (const link of links) {
           try {
             const absolute = cleanUrl(link);
             const parsed = new URL(absolute);
-            if (["http:", "https:"].includes(parsed.protocol) && parsed.hostname.toLowerCase().replace(/\.$/, "") === rootHost && !queued.has(absolute) && queued.size < maxPages * 4) {
+            if (["http:", "https:"].includes(parsed.protocol) && sameSiteHost(parsed.hostname, rootHost) && !queued.has(absolute) && queued.size < maxPages * 4) {
               queued.add(absolute);
               queue.push(absolute);
             }
@@ -278,13 +365,13 @@ export default async ({ page, context }) => {
   for (const [filename, item] of files) {
     if (!textTypes.has(item.type)) continue;
     let text;
-    try { text = item.data.toString("utf8"); } catch { continue; }
+    try { text = decoder.decode(item.data); } catch { continue; }
     for (const [absoluteUrl, targetPath] of replacements) {
-      let relative = path.posix.relative(path.posix.dirname(filename) || ".", targetPath);
+      let relative = relativePath(dirname(filename) || ".", targetPath);
       if (!relative.startsWith(".")) relative = `./${relative}`;
       text = text.split(absoluteUrl).join(relative);
     }
-    item.data = Buffer.from(text, "utf8");
+    item.data = encoder.encode(text);
   }
 
   const browserVersion = await page.browser().version().catch(() => "Hosted Chromium");
@@ -307,6 +394,6 @@ export default async ({ page, context }) => {
     ],
     warnings: failures.slice(0, 100)
   };
-  files.set("KEZLO-CLONE-REPORT.json", { url: "KEZLO-CLONE-REPORT.json", data: Buffer.from(JSON.stringify(report, null, 2), "utf8"), type: "application/json" });
+  files.set("KEZLO-CLONE-REPORT.json", { url: "KEZLO-CLONE-REPORT.json", data: encoder.encode(JSON.stringify(report, null, 2)), type: "application/json" });
   return zipFiles(Array.from(files.entries()).map(([filename, item]) => [filename, item.data]));
 };

@@ -1,18 +1,20 @@
 KEZLO HOSTED CHROMIUM SETUP
 
-Kezlo uses Browserless to render websites in hosted Chromium. The browser-control function runs on Browserless through its HTTPS Function API. Kezlo does not start a local Playwright driver and does not install or download a local Chromium binary.
+Kezlo renders websites in hosted Chromium through Browserless. Browserless runs the capture function through its HTTPS Function API. Vercel does not launch local Chromium, Playwright, or a Node browser driver.
 
 1. Create or open a Browserless account and copy your API token.
 2. In Vercel, open Project Settings, then Environment Variables.
 3. Add KEZLO_BROWSER_WS_ENDPOINT with this value, replacing the placeholder with your actual token:
    wss://production-sfo.browserless.io?token=YOUR_BROWSERLESS_TOKEN
 4. Keep this value server-side, mark it sensitive when available, and never put it in JavaScript, HTML, or a public repository.
-5. Redeploy Kezlo. The server converts the configured Browserless host and token into the HTTPS /function endpoint automatically.
+5. Redeploy Kezlo. The server converts the configured Browserless host and token into the HTTPS /function endpoint and adds the configured timeout.
 
 Optional settings:
 KEZLO_BROWSER_FUNCTION_TIMEOUT_MS=52000
 KEZLO_BROWSER_MAX_RUNTIME_SECONDS=45
 
-Browser capture is intended for websites the operator owns or has permission to reproduce. It renders public pages and captures public GET/HEAD resources requested by those pages, follows same-site links, and scrolls to trigger lazy-loaded content. It does not export server-side source code, databases, secrets, private pages, authenticated sessions, or POST/PUT/DELETE side effects.
+The Browserless function uses browser-compatible APIs and returns a ZIP archive as raw bytes. It does not import Node-only modules or depend on Node Buffer. Public hostnames for external page resources are checked through DNS-over-HTTPS before their requests are allowed. The initial target URL is independently checked by the Kezlo server. Top-level navigation remains on the requested site (including its www/non-www counterpart).
+
+Browser capture is intended for websites the operator owns or has permission to reproduce. It renders public pages and captures public GET/HEAD resources requested by those pages, follows same-site links, and scrolls to trigger lazy-loaded content. It does not export server-side code, databases, secrets, private pages, authenticated sessions, or POST/PUT/DELETE side effects.
 
 Vercel limits function duration and response size. Browser capture is limited to about 2.9 MB of source resources on Vercel because the generated ZIP is returned through the JSON API. Larger websites need a non-serverless host or a future object-storage download flow. Browserless plans can impose session, concurrency, time, and usage limits or charges; check the current plan before using large exports.

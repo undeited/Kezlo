@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from website_cloner import CloneError, _local_path
-from kezlo_browser_runtime import BrowserRuntimeError, remote_browser_function_endpoint
+from kezlo_browser_runtime import BrowserFunctionRejected, BrowserRuntimeError, remote_browser_function_endpoint
 
 MAX_PAGES = 80
 MAX_RESOURCES = 500
@@ -90,6 +90,33 @@ def _browser_function_timeout() -> int:
     return max(10000, min(configured, 55000))
 
 
+def _browserless_error_detail(error: HTTPError) -> str:
+    try:
+        raw = error.read(4096)
+    except OSError:
+        raw = b""
+    if not raw:
+        return "Browserless did not include an error message."
+    message = raw.decode("utf-8", "replace").strip()
+    try:
+        decoded = json.loads(message)
+    except json.JSONDecodeError:
+        decoded = None
+    if isinstance(decoded, dict):
+        for key in ("error", "message", "detail", "description"):
+            value = decoded.get(key)
+            if isinstance(value, str) and value.strip():
+                message = value.strip()
+                break
+        else:
+            message = json.dumps(decoded, ensure_ascii=True)
+    message = re.sub(r"(?i)(token=)[^&\s\"']+", r"\1[redacted]", message)
+    message = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)[^\s,;]+", r"\1[redacted]", message)
+    message = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", message)
+    message = re.sub(r"\s+", " ", message).strip()
+    return message[:500] or "Browserless did not include an error message."
+
+
 def _read_browserless_zip(payload: bytes) -> tuple[bytes, dict]:
     if payload.startswith(b"PK\x03\x04"):
         archive_bytes = payload
@@ -146,6 +173,9 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
             if len(archive_bytes) > MAX_TOTAL_BYTES + 600_000:
                 raise BrowserRuntimeError("The hosted website export exceeded Kezlo's response-size limit.")
     except HTTPError as exc:
+        if exc.code == 400:
+            detail = _browserless_error_detail(exc)
+            raise BrowserFunctionRejected(f"Browserless rejected Kezlo's capture function (HTTP 400): {detail}") from exc
         if exc.code in {401, 403}:
             raise BrowserRuntimeError("Browserless rejected the API token. Check KEZLO_BROWSER_WS_ENDPOINT in Vercel environment variables.") from exc
         if exc.code == 429:

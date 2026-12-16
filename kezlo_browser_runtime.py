@@ -8,6 +8,10 @@ class BrowserRuntimeError(RuntimeError):
     pass
 
 
+class BrowserFunctionRejected(BrowserRuntimeError):
+    pass
+
+
 def remote_browser_endpoint() -> str:
     endpoint = os.environ.get("KEZLO_BROWSER_WS_ENDPOINT", "").strip()
     if not endpoint:
@@ -34,7 +38,15 @@ def remote_browser_endpoint() -> str:
 def remote_browser_function_endpoint() -> str:
     endpoint = remote_browser_endpoint()
     parsed = urlsplit(endpoint)
-    query = urlencode(parse_qsl(parsed.query, keep_blank_values=True))
+    query_items = parse_qsl(parsed.query, keep_blank_values=True)
+    if not any(key == "timeout" for key, _ in query_items):
+        try:
+            timeout_ms = int(os.environ.get("KEZLO_BROWSER_FUNCTION_TIMEOUT_MS", "52000"))
+        except ValueError:
+            timeout_ms = 52000
+        timeout_ms = max(10000, min(timeout_ms, 55000))
+        query_items.append(("timeout", str(timeout_ms)))
+    query = urlencode(query_items)
     return urlunsplit(("https", parsed.netloc, "/function", query, ""))
 
 

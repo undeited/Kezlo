@@ -2242,11 +2242,8 @@
         const menuItem = document.getElementById('webSearchMenuItem');
         const plusPopover = document.getElementById('plusPopoverMenu');
         const plusBtn = document.getElementById('plusToolBtn');
-        const settingsToggle = document.getElementById('webSearchSettingsToggle');
-
         if (pill) pill.hidden = !webSearchEnabled;
         if (menuItem) menuItem.classList.toggle('active', webSearchEnabled);
-        if (settingsToggle) settingsToggle.checked = webSearchEnabled;
         if (plusPopover) setPopoverOpen(plusPopover, false);
         if (plusBtn) plusBtn.classList.remove('open');
     }
@@ -2527,13 +2524,6 @@
         }
 
         updateSendButtonState();
-
-        const webSearchSettingsToggle = document.getElementById('webSearchSettingsToggle');
-        if (webSearchSettingsToggle) {
-            webSearchSettingsToggle.addEventListener('change', () => {
-                setWebSearchState(webSearchSettingsToggle.checked);
-            });
-        }
 
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {

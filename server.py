@@ -21,7 +21,7 @@ from kezloapi import KezloAPI
 from kezloapi.tools import ToolError
 from supabase_storage import prepare_runtime_assets
 from website_cloner import CloneError
-from kezlo_browser_runtime import BrowserRuntimeError
+from kezlo_browser_runtime import BrowserFunctionRejected, BrowserRuntimeError
 
 try:
     import torch
@@ -34,6 +34,13 @@ except ImportError:
 
 
 def classify_website_clone_failure(exc: Exception, reference: str) -> tuple[int, dict]:
+    if isinstance(exc, BrowserFunctionRejected):
+        return 502, {
+            "ok": False,
+            "code": "browser_function_rejected",
+            "error": str(exc),
+            "reference": reference,
+        }
     if isinstance(exc, BrowserRuntimeError):
         return 503, {
             "ok": False,
