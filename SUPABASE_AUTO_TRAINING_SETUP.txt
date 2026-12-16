@@ -1,0 +1,14 @@
+KEZLO SHARED AUTOMATIC TRAINING
+
+1. Create a Supabase project on the Free plan.
+2. Run supabase/schema.sql in the Supabase SQL Editor if the main Kezlo schema has not already been applied.
+3. Run supabase/automatic_training.sql in the Supabase SQL Editor. This creates the single shared training lease used to prevent multiple Kezlo instances from training and overwriting the same global model at once.
+4. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as server-side environment variables. Never put the service-role key in browser JavaScript or a public repository.
+5. Keep KEZLO_AUTO_TRAIN=1. Optional settings are KEZLO_TRAINING_INTERVAL_HOURS=24 and KEZLO_TRAINING_PROFILE=laptop.
+6. Start Kezlo. The coordinator checks for the shared training lease automatically. When the lease is available, one instance downloads the shared corpus, trains, and publishes datasets and model artifacts to the private Supabase bucket. Other instances download the published bundle.
+
+Only shared project knowledge, training datasets, and model artifacts in knowledge/, data/, and custom_texts/ are synchronized. Private user chats, account records, credentials, and personal workspaces are not included in the shared training corpus.
+
+Training runs on the machine hosting the elected Kezlo server. It uses that machine's CPU/GPU, memory, electricity, and network. The browser can be closed while the server remains running. If the machine or server stops, training pauses; the next elected server can resume from available checkpoints where supported.
+
+Free services have quotas and can pause or sleep. Supabase Free currently includes 1 GB file storage and limited egress; Render Free web services spin down after 15 minutes without inbound traffic and do not provide persistent disks or background workers. This project therefore cannot promise unlimited, always-on, zero-cost global training. Monitor provider quotas; do not upload private conversations or copyrighted data without appropriate rights and consent.
