@@ -5,6 +5,9 @@ from urllib.parse import unquote, urlparse, urlsplit, parse_qs
 import argparse
 import json
 import ipaddress
+import logging
+import socket
+import uuid
 import math
 import os
 import re
@@ -18,6 +21,7 @@ from kezloapi import KezloAPI
 from kezloapi.tools import ToolError
 from supabase_storage import prepare_runtime_assets
 from website_cloner import CloneError
+from kezlo_browser_runtime import BrowserRuntimeError
 
 try:
     import torch
@@ -27,6 +31,51 @@ except ImportError:
     torch = None
     nn = None
     F = None
+
+
+def classify_website_clone_failure(exc: Exception, reference: str) -> tuple[int, dict]:
+    if isinstance(exc, BrowserRuntimeError):
+        return 503, {
+            "ok": False,
+            "code": "browser_provider_unavailable",
+            "error": str(exc),
+            "reference": reference,
+        }
+    if isinstance(exc, HTTPError):
+        return 502, {
+            "ok": False,
+            "code": "target_http_error",
+            "error": f"The target website returned HTTP {exc.code} while Kezlo was downloading it.",
+            "reference": reference,
+        }
+    if isinstance(exc, URLError):
+        reason_type = type(exc.reason).__name__
+        return 502, {
+            "ok": False,
+            "code": "target_connection_error",
+            "error": f"Kezlo could not reach the target website ({reason_type}). Check the URL, DNS, and target-site availability.",
+            "reference": reference,
+        }
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return 504, {
+            "ok": False,
+            "code": "clone_timeout",
+            "error": "Website export timed out before it could finish. Try a smaller site or use a faster page.",
+            "reference": reference,
+        }
+    if isinstance(exc, OSError):
+        return 502, {
+            "ok": False,
+            "code": "clone_io_error",
+            "error": f"A network or file operation failed during export ({type(exc).__name__}).",
+            "reference": reference,
+        }
+    return 500, {
+        "ok": False,
+        "code": "clone_internal_error",
+        "error": f"Kezlo encountered an internal export error ({type(exc).__name__}). Check the Vercel function logs using reference {reference}.",
+        "reference": reference,
+    }
 
 
 def inference_no_grad():
@@ -792,9 +841,13 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                     result = clone_public_website(website_url)
                 self.send_json(200, {"ok": True, **result})
             except CloneError as exc:
-                self.send_json(400, {"error": str(exc)})
-            except Exception:
-                self.send_json(502, {"error": "The website could not be exported. It may block automated requests."})
+                self.send_json(400, {"ok": False, "code": "clone_rejected", "error": str(exc)})
+            except Exception as exc:
+                reference = uuid.uuid4().hex[:12]
+                status_code, payload = classify_website_clone_failure(exc, reference)
+                if status_code == 500:
+                    logging.exception("Website clone failed; reference=%s", reference)
+                self.send_json(status_code, payload)
             return
 
         if parsed.path in {"/api/v1/search", "/kezloapi/v1/search"}:

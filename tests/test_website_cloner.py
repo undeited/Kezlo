@@ -124,3 +124,41 @@ def test_browser_clone_rejects_mixed_public_and_private_dns_results(monkeypatch)
         ],
     )
     assert browser_website_cloner._public_addresses("mixed.example") == set()
+
+
+def test_website_clone_failures_distinguish_browser_provider_errors():
+    from server import classify_website_clone_failure
+    from kezlo_browser_runtime import BrowserRuntimeError
+    status, payload = classify_website_clone_failure(
+        BrowserRuntimeError("Hosted Chromium is not reachable."), "abc123"
+    )
+    assert status == 503
+    assert payload["code"] == "browser_provider_unavailable"
+    assert payload["reference"] == "abc123"
+
+
+def test_website_clone_failures_distinguish_target_http_errors():
+    from urllib.error import HTTPError
+    from server import classify_website_clone_failure
+    error = HTTPError("https://example.com", 403, "Forbidden", {}, None)
+    status, payload = classify_website_clone_failure(error, "abc123")
+    assert status == 502
+    assert payload["code"] == "target_http_error"
+    assert "403" in payload["error"]
+
+
+def test_website_clone_failures_distinguish_timeouts():
+    from server import classify_website_clone_failure
+    status, payload = classify_website_clone_failure(TimeoutError(), "abc123")
+    assert status == 504
+    assert payload["code"] == "clone_timeout"
+
+
+def test_website_clone_internal_errors_include_safe_reference_and_type():
+    from server import classify_website_clone_failure
+    status, payload = classify_website_clone_failure(RuntimeError("private detail"), "abc123")
+    assert status == 500
+    assert payload["code"] == "clone_internal_error"
+    assert "RuntimeError" in payload["error"]
+    assert "abc123" in payload["error"]
+    assert "private detail" not in payload["error"]

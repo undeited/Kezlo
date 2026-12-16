@@ -75,7 +75,7 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        raise CloneError("Kezlo could not load the Playwright Python client. Install the dependencies from requirements.txt.") from exc
+        raise BrowserRuntimeError("Kezlo could not load the Playwright Python client. Install the dependencies from requirements.txt.") from exc
 
     start_url = _safe_http_url(start_url.strip())
     root_host = (urlsplit(start_url).hostname or "").lower().rstrip(".")
@@ -125,10 +125,7 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
             failures.append(url + " (" + type(exc).__name__ + ")")
 
     with sync_playwright() as playwright:
-        try:
-            browser, browser_runtime = connect_remote_chromium(playwright)
-        except BrowserRuntimeError as exc:
-            raise CloneError(str(exc)) from exc
+        browser, browser_runtime = connect_remote_chromium(playwright)
         context = None
         try:
             browser_version = browser.version
