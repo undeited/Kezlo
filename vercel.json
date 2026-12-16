@@ -13,7 +13,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "includeFiles": "{server.py,website_cloner.py,browser_website_cloner.py,kezlo_browser_runtime.py,knowledge_base.py,supabase_storage.py,kezloapi/**,knowledge/**,web_search/**,data/worksheet/router_model.json,data/worksheet/math_solver_card.json,data/worksheet/dataset_manifest.json}",
+      "includeFiles": "{server.py,website_cloner.py,browser_website_cloner.py,kezlo_browser_runtime.py,knowledge_base.py,supabase_storage.py,kezloapi/**,knowledge/**,web_search/**,data/worksheet/*.json}",
       "excludeFiles": "{tests/**,data/brain.json,data/tokenizer.json,data/*.jsonl,data/*.txt,data/*.pth,data/ocr/**,data/worksheet/*.jsonl,data/worksheet/sample_pages/**,custom_texts/**,ocr/model.py,ocr/data.py,ocr/train.py}"
     }
   },
