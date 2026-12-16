@@ -239,6 +239,8 @@ class KnowledgeBase:
         indexed_bytes = 0
         self.skipped_files = 0
         for base, path, size in self._candidate_files():
+            if path.name.casefold() == "training_examples.jsonl" and base == self.root:
+                continue
             try:
                 payload = path.read_bytes()
                 content = payload.decode("utf-8-sig", errors="replace").strip()

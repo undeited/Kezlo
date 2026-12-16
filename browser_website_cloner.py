@@ -7,7 +7,6 @@ import json
 import os
 import re
 import socket
-import sys
 import time
 import zipfile
 from collections import deque
@@ -15,13 +14,23 @@ from pathlib import PurePosixPath
 from urllib.parse import urljoin, urlsplit, urldefrag, unquote
 
 from website_cloner import CloneError, _local_path
-from kezlo_browser_runtime import BrowserRuntimeError, ensure_managed_chromium
+from kezlo_browser_runtime import BrowserRuntimeError, connect_remote_chromium
 
 MAX_PAGES = 80
 MAX_RESOURCES = 500
-MAX_FILE_BYTES = 4_000_000
-MAX_TOTAL_BYTES = 35_000_000
-MAX_RUNTIME_SECONDS = 150
+MAX_FILE_BYTES = 2_900_000 if os.environ.get("VERCEL") else 4_000_000
+MAX_TOTAL_BYTES = 2_900_000 if os.environ.get("VERCEL") else 35_000_000
+def _max_runtime_seconds() -> int:
+    default = 45 if os.environ.get("VERCEL") else 150
+    ceiling = 50 if os.environ.get("VERCEL") else 180
+    try:
+        configured = int(os.environ.get("KEZLO_BROWSER_MAX_RUNTIME_SECONDS", str(default)))
+    except ValueError:
+        configured = default
+    return max(15, min(configured, ceiling))
+
+
+MAX_RUNTIME_SECONDS = _max_runtime_seconds()
 NAVIGATION_TIMEOUT_MS = 18000
 TEXT_TYPES = {"text/html", "application/xhtml+xml", "text/css", "application/javascript", "text/javascript", "application/x-javascript", "text/ecmascript", "application/json", "application/manifest+json", "image/svg+xml"}
 
@@ -64,12 +73,9 @@ def _response_path(url: str, root_host: str) -> str:
 
 def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     try:
-        browser_runtime = ensure_managed_chromium()
         from playwright.sync_api import sync_playwright
-    except BrowserRuntimeError as exc:
-        raise CloneError(str(exc)) from exc
     except ImportError as exc:
-        raise CloneError("Kezlo could not initialize its managed Chromium runtime.") from exc
+        raise CloneError("Kezlo could not load the Playwright Python client. Install the dependencies from requirements.txt.") from exc
 
     start_url = _safe_http_url(start_url.strip())
     root_host = (urlsplit(start_url).hostname or "").lower().rstrip(".")
@@ -120,35 +126,35 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--no-sandbox"])
-        except Exception as exc:
-            hint = " On Linux, install Chromium's required system libraries with `python -m playwright install-deps chromium`." if sys.platform.startswith("linux") else ""
-            raise CloneError(f"Kezlo Chromium is installed but could not start: {type(exc).__name__}.{hint}") from exc
-        browser_version = browser.version
-        context = browser.new_context(ignore_https_errors=False, service_workers="block", accept_downloads=False, viewport={"width": 1440, "height": 1000})
-        page = context.new_page()
-        page.set_default_navigation_timeout(NAVIGATION_TIMEOUT_MS)
-        page.set_default_timeout(5000)
-        page.on("popup", lambda popup: popup.close())
-
-        def guard(route):
-            request = route.request
-            try:
-                if request.method not in {"GET", "HEAD"}:
-                    route.abort()
-                    return
-                url = request.url
-                _safe_http_url(url)
-                if request.is_navigation_request() and (urlsplit(url).hostname or "").lower().rstrip(".") != root_host:
-                    route.abort()
-                    return
-                route.continue_()
-            except Exception:
-                route.abort()
-
-        page.route("**/*", guard)
-        page.on("response", capture_response)
+            browser, browser_runtime = connect_remote_chromium(playwright)
+        except BrowserRuntimeError as exc:
+            raise CloneError(str(exc)) from exc
+        context = None
         try:
+            browser_version = browser.version
+            context = browser.new_context(ignore_https_errors=False, service_workers="block", accept_downloads=False, viewport={"width": 1440, "height": 1000})
+            page = context.new_page()
+            page.set_default_navigation_timeout(NAVIGATION_TIMEOUT_MS)
+            page.set_default_timeout(5000)
+            page.on("popup", lambda popup: popup.close())
+
+            def guard(route):
+                request = route.request
+                try:
+                    if request.method not in {"GET", "HEAD"}:
+                        route.abort()
+                        return
+                    url = request.url
+                    _safe_http_url(url)
+                    if request.is_navigation_request() and (urlsplit(url).hostname or "").lower().rstrip(".") != root_host:
+                        route.abort()
+                        return
+                    route.continue_()
+                except Exception:
+                    route.abort()
+
+            page.route("**/*", guard)
+            page.on("response", capture_response)
             while queue and len(visited_pages) < max_pages and time.monotonic() - started < MAX_RUNTIME_SECONDS:
                 target = queue.popleft()
                 if target in visited_pages:
@@ -187,9 +193,11 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
                             queue.append(clean)
                 except Exception as exc:
                     failures.append(target + " (" + type(exc).__name__ + ")")
+
         finally:
             try:
-                context.close()
+                if context is not None:
+                    context.close()
             finally:
                 browser.close()
 
@@ -215,7 +223,7 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     output = io.BytesIO()
     report = {
         "mode": "browser-rendered static export",
-        "browser_engine": "Kezlo Chromium",
+        "browser_engine": "Hosted Chromium",
         "browser_version": browser_version,
         "playwright_version": browser_runtime["playwright_version"],
         "start_url": start_url,
@@ -231,7 +239,7 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
             archive.writestr(path, item["data"])
         archive.writestr("KEZLO-CLONE-REPORT.json", json.dumps(report, indent=2))
     host_name = re.sub(r"[^A-Za-z0-9._-]", "_", root_host)
-    return {"filename": host_name + "-website.zip", "files": len(files), "pages": len(visited_pages), "bytes": total_bytes, "hosts": len({(urlsplit(item['url']).hostname or '').lower() for item in files.values()}), "zip_base64": base64.b64encode(output.getvalue()).decode("ascii"), "warnings": failures[:30], "mode": "browser", "browser_engine": "Kezlo Chromium", "browser_version": browser_version, "playwright_version": browser_runtime["playwright_version"]}
+    return {"filename": host_name + "-website.zip", "files": len(files), "pages": len(visited_pages), "bytes": total_bytes, "hosts": len({(urlsplit(item['url']).hostname or '').lower() for item in files.values()}), "zip_base64": base64.b64encode(output.getvalue()).decode("ascii"), "warnings": failures[:30], "mode": "browser", "browser_engine": "Hosted Chromium", "browser_version": browser_version, "playwright_version": browser_runtime["playwright_version"]}
 
 
 def main():

@@ -781,8 +781,8 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
             try:
                 clone_mode = str(body.get("mode", "hosted")).strip().lower()
                 if clone_mode == "browser":
-                    if os.environ.get("KEZLO_ENABLE_BROWSER_CLONE") != "1":
-                        self.send_json(400, {"error": "Full browser cloning is available in a local Kezlo installation. Run setup_local.py; Kezlo will install its managed Chromium runtime automatically."})
+                    if not os.environ.get("KEZLO_BROWSER_WS_ENDPOINT", "").strip():
+                        self.send_json(503, {"error": "Hosted Chromium is not configured. Add KEZLO_BROWSER_WS_ENDPOINT to the server environment, then redeploy Kezlo."})
                         return
                     from browser_website_cloner import clone_with_browser
                     result = clone_with_browser(website_url)

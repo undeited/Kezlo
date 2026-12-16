@@ -236,7 +236,7 @@
         dialog.id = 'cloneWebsiteDialog';
         dialog.className = 'clone-website-overlay';
         dialog.hidden = true;
-        dialog.innerHTML = `<section class="clone-website-panel" role="dialog" aria-modal="true" aria-labelledby="cloneWebsiteTitle"><header><div><h2 id="cloneWebsiteTitle">Clone Website</h2><p>Export a public website into a downloadable ZIP.</p></div><button type="button" class="clone-close-btn" id="cloneWebsiteClose" aria-label="Close">×</button></header><label for="cloneWebsiteUrl">Website URL</label><input id="cloneWebsiteUrl" type="url" placeholder="https://example.com" autocomplete="url"><label for="cloneWebsiteMode">Cloning mode</label><select id="cloneWebsiteMode"><option value="hosted">Standard hosted scan</option><option value="browser">Full browser capture (Kezlo Chromium)</option></select><label class="clone-consent"><input id="cloneWebsiteConsent" type="checkbox"><span>I own this website or have permission to download and reproduce its public files.</span></label><p class="clone-website-note">Browser capture renders pages, executes JavaScript, records public GET/HEAD network responses, scrolls for lazy-loaded assets, and follows same-site links. Kezlo manages its own pinned Chromium build and downloads it automatically on first use; no system Chrome installation is needed. First use requires internet access and a one-time browser download. Vercel continues using the bounded hosted scan. Neither mode can copy server-side code, databases, secrets, private/authenticated pages, or inaccessible resources.</p><div id="cloneWebsiteStatus" class="clone-website-status" aria-live="polite"></div><button type="button" id="cloneWebsiteStart" class="clone-start-btn">Download website ZIP</button></section>`;
+        dialog.innerHTML = `<section class="clone-website-panel" role="dialog" aria-modal="true" aria-labelledby="cloneWebsiteTitle"><header><div><h2 id="cloneWebsiteTitle">Clone Website</h2><p>Export a public website into a downloadable ZIP.</p></div><button type="button" class="clone-close-btn" id="cloneWebsiteClose" aria-label="Close">×</button></header><label for="cloneWebsiteUrl">Website URL</label><input id="cloneWebsiteUrl" type="url" placeholder="https://example.com" autocomplete="url"><label for="cloneWebsiteMode">Cloning mode</label><select id="cloneWebsiteMode"><option value="hosted">Standard hosted scan</option><option value="browser">Full browser capture (hosted Chromium)</option></select><label class="clone-consent"><input id="cloneWebsiteConsent" type="checkbox"><span>I own this website or have permission to download and reproduce its public files.</span></label><p class="clone-website-note">Browser capture renders pages, executes JavaScript, records public GET/HEAD network responses, scrolls for lazy-loaded assets, and follows same-site links. The browser runs on a hosted Chromium provider; Kezlo connects to it over a secure WebSocket, so no Chromium binary is installed or downloaded on your device or Vercel. Configure KEZLO_BROWSER_WS_ENDPOINT in the server environment. The Playwright Python client stays in Kezlo, but the browser itself runs remotely. Vercel browser exports are size-limited by its function response cap. Neither mode can copy server-side code, databases, secrets, private/authenticated pages, or inaccessible resources.</p><div id="cloneWebsiteStatus" class="clone-website-status" aria-live="polite"></div><button type="button" id="cloneWebsiteStart" class="clone-start-btn">Download website ZIP</button></section>`;
         document.body.appendChild(dialog);
     }
 
@@ -255,7 +255,7 @@
             return;
         }
         start.disabled = true;
-        status.textContent = document.getElementById('cloneWebsiteMode')?.value === 'browser' ? 'Preparing Kezlo Chromium if this is the first run, then rendering pages and capturing public network resources…' : 'Scanning page links, stylesheets, and script URLs, then downloading discovered public files…';
+        status.textContent = document.getElementById('cloneWebsiteMode')?.value === 'browser' ? 'Connecting to hosted Chromium, then rendering pages and capturing public network resources…' : 'Scanning page links, stylesheets, and script URLs, then downloading discovered public files…';
         try {
             const response = await fetch(settingsEndpoint('/kezloapi/v1/clone-website'), {
                 method: 'POST',
@@ -590,6 +590,9 @@
 
     function matchQuickConversationalReply(input) {
         const cleaned = input.trim().toLowerCase().replace(/[!.,?]+$/g, '').trim();
+        if (/^(test|testing|test kezlo|testing kezlo|ping)$/.test(cleaned)) {
+            return "Test received. Kezlo is responding and ready for your next prompt.";
+        }
         if (/^(hi+|hello+|hey+|yo+|sup+|what'?s\s*up|howdy|greetings)$/.test(cleaned)) {
             return GREETING_REPLIES[Math.floor(Math.random() * GREETING_REPLIES.length)];
         }

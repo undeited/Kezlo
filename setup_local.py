@@ -3,7 +3,8 @@
 
 This script is local-only: it binds the web server to 127.0.0.1 and does not
 call any hosted AI, OCR, math, or training API. It installs lightweight API
-requirements plus local-only PyTorch, Tokenizers, and managed Chromium.
+requirements plus local-only PyTorch and Tokenizers. Browser capture connects
+to a hosted Chromium service and never downloads a local browser binary.
 """
 from __future__ import annotations
 
@@ -56,13 +57,6 @@ def bootstrap(args):
         _run([python, "-m", "pip", "install", "--upgrade", "pip"])
         _run([python, "-m", "pip", "install", "-r", "requirements.txt"])
         install_local_training_dependencies(python)
-
-    try:
-        from kezlo_browser_runtime import ensure_managed_chromium
-        browser = ensure_managed_chromium()
-        print(f"[KEZLO SETUP] Managed Chromium is ready: {browser['executable']}", flush=True)
-    except Exception as exc:
-        print(f"[KEZLO SETUP] Chromium setup will retry when browser cloning is used: {exc}", flush=True)
 
     _run([python, "-m", "worksheet.generate_data", "--examples-per-type", str(args.router_examples), "--math-count", str(args.math_examples), "--ocr-count", str(args.ocr_examples)])
     _run([python, "-m", "worksheet.train_router"])
@@ -146,7 +140,6 @@ def bootstrap(args):
 
     local_env = os.environ.copy()
     local_env["KEZLO_ENABLE_LOCAL_RUNNER"] = "1"
-    local_env["KEZLO_ENABLE_BROWSER_CLONE"] = "1"
     local_env["KEZLO_ENABLE_BACKGROUND_TRAINING"] = "1"
     local_env["KEZLO_OCR_USE_TESSERACT"] = "0" if args.from_scratch_ocr_only else local_env.get("KEZLO_OCR_USE_TESSERACT", "1")
     print(f"\n[KEZLO] Starting local-only server at http://127.0.0.1:{args.port}", flush=True)

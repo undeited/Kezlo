@@ -21,11 +21,20 @@ class DeploymentConfigTests(unittest.TestCase):
         self.assertIn("/api/v1/:path*", sources)
         self.assertIn("api/index.py", config["functions"])
 
-    def test_vercel_function_excludes_local_browser_and_training_modules(self):
+    def test_vercel_includes_remote_browser_client_but_excludes_local_training_modules(self):
         config = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
-        excluded = config["functions"]["api/index.py"]["excludeFiles"]
-        for path in ("browser_website_cloner.py", "kezlo_browser_runtime.py", "ocr/model.py", "ocr/data.py", "data/ocr/**", "grpo.py"):
-            self.assertIn(path, excluded)
+        function = config["functions"]["api/index.py"]
+        included = function["includeFiles"]
+        excluded = function["excludeFiles"]
+        ignored = (PROJECT_ROOT / ".vercelignore").read_text(encoding="utf-8")
+        for path in ("browser_website_cloner.py", "kezlo_browser_runtime.py"):
+            self.assertIn(path, included)
+            self.assertNotIn(path, ignored)
+        for path in ("ocr/model.py", "ocr/data.py", "data/ocr/**", "grpo.py"):
+            self.assertTrue(path in excluded or path in ignored)
+        self.assertLessEqual(len(excluded), 256)
+        requirements = (PROJECT_ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("playwright==1.66.0", requirements)
 
     def test_ocr_reader_imports_without_local_pytorch(self):
         code = "\n".join([

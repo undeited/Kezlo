@@ -1,122 +1,68 @@
 from __future__ import annotations
 
-import importlib
 import importlib.metadata
 import os
-from pathlib import Path
-import subprocess
 import sys
-import threading
+from urllib.parse import urlsplit
 
 PINNED_PLAYWRIGHT_VERSION = "1.66.0"
-_INSTALL_LOCK = threading.Lock()
 
 
 class BrowserRuntimeError(RuntimeError):
     pass
 
 
-def browser_runtime_directory() -> Path:
-    configured = os.environ.get("KEZLO_BROWSER_HOME", "").strip()
-    if configured:
-        return Path(configured).expanduser().resolve()
-    return Path(__file__).resolve().parent / ".kezlo-runtime" / "chromium"
-
-
-def configure_browser_environment() -> Path:
-    runtime_dir = browser_runtime_directory()
-    try:
-        runtime_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise BrowserRuntimeError(f"Kezlo cannot create its private browser folder: {runtime_dir}") from exc
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(runtime_dir)
-    os.environ["PLAYWRIGHT_SKIP_BROWSER_GC"] = "1"
-    os.environ.setdefault("PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT", "120000")
-    return runtime_dir
-
-
-def _run_install(command: list[str], timeout: int, purpose: str) -> None:
-    try:
-        result = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=os.environ.copy(),
+def remote_browser_endpoint() -> str:
+    endpoint = os.environ.get("KEZLO_BROWSER_WS_ENDPOINT", "").strip()
+    if not endpoint:
+        raise BrowserRuntimeError(
+            "Hosted Chromium is not configured. Set KEZLO_BROWSER_WS_ENDPOINT to your provider's secure CDP WebSocket URL."
         )
-    except subprocess.TimeoutExpired as exc:
-        raise BrowserRuntimeError(f"Kezlo's {purpose} timed out. Check your internet connection and try again.") from exc
-    except OSError as exc:
-        raise BrowserRuntimeError(f"Kezlo could not start the {purpose} installer: {exc}") from exc
-    if result.returncode != 0:
-        details = (result.stderr or result.stdout or "").strip()
-        if len(details) > 1400:
-            details = details[-1400:]
-        suffix = f" Details: {details}" if details else ""
-        raise BrowserRuntimeError(f"Kezlo could not install {purpose}.{suffix}")
-
-
-def _playwright_executable() -> Path:
     try:
-        from playwright.sync_api import sync_playwright
-    except ImportError as exc:
-        raise BrowserRuntimeError("Kezlo could not load its browser automation package.") from exc
-    with sync_playwright() as playwright:
-        return Path(playwright.chromium.executable_path)
+        parsed = urlsplit(endpoint)
+        valid = parsed.scheme == "wss" and bool(parsed.hostname) and not parsed.username and not parsed.password and not parsed.fragment
+    except ValueError:
+        valid = False
+    if not valid:
+        raise BrowserRuntimeError(
+            "KEZLO_BROWSER_WS_ENDPOINT must be a valid wss:// secure WebSocket URL for a remote Chromium CDP endpoint."
+        )
+    return endpoint
 
 
-def ensure_managed_chromium() -> dict:
-    if sys.version_info < (3, 10):
-        raise BrowserRuntimeError("Kezlo's managed Chromium requires Python 3.10 or newer.")
-    runtime_dir = configure_browser_environment()
-    with _INSTALL_LOCK:
-        try:
-            installed_version = importlib.metadata.version("playwright")
-        except importlib.metadata.PackageNotFoundError:
-            installed_version = None
-        if installed_version != PINNED_PLAYWRIGHT_VERSION:
-            _run_install(
-                [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--upgrade", f"playwright=={PINNED_PLAYWRIGHT_VERSION}"],
-                240,
-                f"Playwright {PINNED_PLAYWRIGHT_VERSION}",
-            )
-            importlib.invalidate_caches()
-        executable = _playwright_executable()
-        if not executable.is_file():
-            _run_install(
-                [sys.executable, "-m", "playwright", "install", "chromium"],
-                600,
-                "Kezlo Chromium",
-            )
-            executable = _playwright_executable()
-        if not executable.is_file():
-            raise BrowserRuntimeError("Kezlo finished installing Chromium, but its browser executable could not be found.")
-        try:
-            version = importlib.metadata.version("playwright")
-        except importlib.metadata.PackageNotFoundError:
-            version = PINNED_PLAYWRIGHT_VERSION
-        return {
-            "runtime_dir": str(runtime_dir),
-            "executable": str(executable),
-            "playwright_version": version,
-            "browser_name": "Kezlo Chromium",
-        }
-
-
-def managed_chromium_status() -> dict:
-    runtime_dir = configure_browser_environment()
+def remote_browser_status() -> dict:
+    endpoint_configured = bool(os.environ.get("KEZLO_BROWSER_WS_ENDPOINT", "").strip())
     try:
         version = importlib.metadata.version("playwright")
     except importlib.metadata.PackageNotFoundError:
-        return {"installed": False, "runtime_dir": str(runtime_dir), "playwright_version": None}
-    try:
-        executable = _playwright_executable()
-    except Exception:
-        executable = None
+        version = None
     return {
-        "installed": bool(executable and executable.is_file()),
-        "runtime_dir": str(runtime_dir),
+        "provider_configured": endpoint_configured,
+        "playwright_installed": version is not None,
         "playwright_version": version,
-        "executable": str(executable) if executable else None,
+        "browser_engine": "Hosted Chromium",
     }
+
+
+def connect_remote_chromium(playwright):
+    if sys.version_info < (3, 10):
+        raise BrowserRuntimeError("Remote browser automation requires Python 3.10 or newer.")
+    endpoint = remote_browser_endpoint()
+    try:
+        version = importlib.metadata.version("playwright")
+    except importlib.metadata.PackageNotFoundError as exc:
+        raise BrowserRuntimeError(
+            "The Playwright Python client is missing. Install the dependencies from requirements.txt."
+        ) from exc
+    try:
+        timeout = int(os.environ.get("KEZLO_BROWSER_CONNECT_TIMEOUT_MS", "15000"))
+    except ValueError:
+        timeout = 15000
+    timeout = max(3000, min(timeout, 30000))
+    try:
+        browser = playwright.chromium.connect_over_cdp(endpoint, timeout=timeout)
+    except Exception as exc:
+        raise BrowserRuntimeError(
+            f"Kezlo could not connect to the hosted Chromium service ({type(exc).__name__}). Check the endpoint, provider token, and provider session limits."
+        ) from exc
+    return browser, {"playwright_version": version, "browser_name": "Hosted Chromium"}

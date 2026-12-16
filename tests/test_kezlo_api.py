@@ -110,6 +110,45 @@ class KezloAPITests(unittest.TestCase):
             self.assertIn("local-first assistant", result["text"])
             self.assertEqual(result["api"], "KezloAPI")
 
+    def test_short_test_prompt_returns_acknowledgement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            (knowledge / "testing-debugging.txt").write_text(
+                "Software Testing and Debugging\n\nUnit tests isolate a function.",
+                encoding="utf-8",
+            )
+            api = KezloAPI(FakeRuntime(), root)
+            result = api.complete("User: test\nKezlo:")
+            self.assertEqual(
+                result["text"],
+                "Test received. Kezlo is responding and ready for your next prompt.",
+            )
+            self.assertNotIn("offline knowledge library", result["text"])
+
+    def test_generic_knowledge_retrieval_excludes_training_examples_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "knowledge"
+            root.mkdir()
+            (root / "training_examples.jsonl").write_text(
+                '{"messages":[{"role":"user","content":"Write a unit test"},{"role":"assistant","content":"```python\\npass\\n```"}]}\n',
+                encoding="utf-8",
+            )
+            kb = KnowledgeBase(root)
+            results = kb.search("unit test", top_k=10)
+            self.assertNotIn("training_examples.jsonl", {item["source"] for item in results})
+
+    def test_reference_excerpt_does_not_return_partial_code(self):
+        excerpt = KezloAPI._reference_excerpt(
+            "Testing levels\nUnit tests isolate a function.\n\n"
+            "Python unittest example\nimport unittest\n\n"
+            "def test_example():\n    with self.assertRaises(ValueError):\n        run()"
+        )
+        self.assertIn("Unit tests isolate a function.", excerpt)
+        self.assertNotIn("import unittest", excerpt)
+        self.assertNotIn("assertRaises", excerpt)
+
     def test_general_answer_retrieves_local_source_excerpt(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

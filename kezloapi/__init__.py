@@ -146,7 +146,9 @@ class KezloAPI:
     @staticmethod
     def _fixed_response(latest: str) -> str | None:
         normalized = re.sub(r"[^a-z0-9 ]", "", latest.casefold()).strip()
-        if normalized in {"hi", "hello", "hey", "hi kezlo", "hello kezlo", "hey kezlo", "hi kezlo", "hello kezlo", "hey kezlo"}:
+        if normalized in {"test", "testing", "test kezlo", "testing kezlo", "ping"}:
+            return "Test received. Kezlo is responding and ready for your next prompt."
+        if normalized in {"hi", "hello", "hey", "hi kezlo", "hello kezlo", "hey kezlo"}:
             return "Hi! I'm Kezlo, a local-first assistant. I can search my offline notes, help with programming, review code, and use local tools when you approve."
         if normalized in {"who are you", "what are you"}:
             return "I'm Kezlo, a local assistant project with its own KezloAPI, an offline knowledge index, and a small model trained from random weights on the included local corpus."
@@ -154,32 +156,69 @@ class KezloAPI:
             return "I can search Kezlo's local notes, explain topics covered by the offline library, and return verified examples for supported coding tasks. My local model is an early prototype and does not match a large general-purpose assistant."
         return None
 
+    @staticmethod
+    def _reference_excerpt(text: str, limit: int = 1_100) -> str:
+        code_line = re.compile(
+            r"^\s*(?:```|import\s+|from\s+\S+\s+import\s+|def\s+|async\s+def\s+|class\s+|if\s+__name__|return\b|raise\b|with\s+|self\.|[A-Za-z_][\w.]*\s*\([^)]*\)\s*:\s*$|[A-Za-z_][\w.]*\s*=)"
+        )
+        paragraphs = re.split(r"\n\s*\n", str(text or "").strip())
+        kept = []
+        used = 0
+        for paragraph in paragraphs:
+            paragraph = paragraph.strip()
+            if not paragraph:
+                continue
+            lines = [line for line in paragraph.splitlines() if line.strip()]
+            if any(code_line.match(line) for line in lines):
+                continue
+            remaining = limit - used - (2 if kept else 0)
+            if remaining <= 0:
+                break
+            if len(paragraph) > remaining:
+                if kept:
+                    break
+                sentence = re.split(r"(?<=[.!?])\s+", paragraph)
+                paragraph = ""
+                for item in sentence:
+                    candidate = f"{paragraph} {item}".strip()
+                    if len(candidate) > remaining:
+                        break
+                    paragraph = candidate
+                if not paragraph:
+                    break
+            kept.append(paragraph)
+            used += len(paragraph) + (2 if len(kept) > 1 else 0)
+        return "\n\n".join(kept)
+
     def _knowledge_response(self, query: str) -> str:
         hits = self.knowledge.search(query, top_k=5)
         supported = [hit for hit in hits if hit.get("score", 0) >= 0.15 and hit.get("overlap", 0) >= 0.45]
         if supported:
             sections = []
+            displayed_hits = []
             for hit in supported[:3]:
-                excerpt = hit["excerpt"].strip()[:1_100]
+                excerpt = self._reference_excerpt(hit["excerpt"])
+                if not excerpt:
+                    continue
+                displayed_hits.append(hit)
                 heading = hit["title"]
                 if hit.get("section") and hit["section"] != heading:
                     heading = f"{heading} — {hit['section']}"
                 sections.append(f"### {heading}\n\n{excerpt}")
             sources = []
             seen_sources = set()
-            for hit in supported[:3]:
+            for hit in displayed_hits:
                 source_key = (hit["source"], hit["source_sha256"])
                 if source_key in seen_sources:
                     continue
                 seen_sources.add(source_key)
                 sources.append(f"Source: {hit['source']} (SHA-256: {hit['source_sha256'][:12]})")
             return (
-                "From Kezlo's offline knowledge library:\n\n"
+                "Here are the most relevant references in Kezlo's offline library:\n\n"
                 + "\n\n".join(sections)
-                + "\n\nSources:\n"
+                + "\n\nLocal sources:\n"
                 + "\n".join(sources)
-                + "\n\nThese are retrieved local references. Check their source notes and dates for context; "
-                "a local excerpt is not proof that the library is complete or current."
+                + "\n\nThese excerpts are reference material, not a complete or independently verified answer."
             )
 
         lines = [

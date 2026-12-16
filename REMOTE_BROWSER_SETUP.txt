@@ -1,0 +1,20 @@
+KEZLO HOSTED CHROMIUM SETUP
+
+Kezlo browser capture now uses a remote Chromium browser. Kezlo keeps only the Playwright Python client; it does not download, install, or launch a local Chromium binary.
+
+1. Create an account with a hosted Chromium provider that offers a secure Chrome DevTools Protocol (CDP) WebSocket endpoint. Browserless is one compatible option.
+2. Copy the provider's complete secure WebSocket endpoint. For Browserless, the endpoint format is:
+   wss://production-sfo.browserless.io?token=YOUR_BROWSERLESS_TOKEN
+3. Open the Vercel project settings, then Environment Variables.
+4. Add KEZLO_BROWSER_WS_ENDPOINT and paste the complete endpoint as its value. Keep it server-side and mark it sensitive when the provider supports that option. Do not place the URL or token in JavaScript, HTML, or a public repository.
+5. Redeploy Kezlo. Full browser capture will then connect to the remote browser. Standard hosted scan remains available without this setting.
+
+The Playwright Python client is installed from requirements.txt. The Chromium process and its browser memory run at the remote provider, not on the Kezlo host or user's device. Local setup does not download a browser binary either.
+
+Optional settings:
+KEZLO_BROWSER_CONNECT_TIMEOUT_MS=15000
+KEZLO_BROWSER_MAX_RUNTIME_SECONDS=45
+
+Vercel is configured with a 60-second function duration, and browser capture is limited to 50 seconds or less when VERCEL is enabled. Vercel also limits function responses to 4.5 MB; because Kezlo sends the ZIP in a JSON response, browser capture is capped at about 2.9 MB of source resources on Vercel. Larger sites need a non-serverless Kezlo host or a future object-storage download flow. Hosted browser providers can impose session, concurrency, time, and usage quotas or charges. A free plan is not guaranteed to provide unlimited use.
+
+Browser capture is intended for websites the operator owns or has permission to reproduce. It exports public pages and resources that the browser can access; it does not copy server-side source code, databases, secrets, or authenticated private content.
