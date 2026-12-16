@@ -50,6 +50,20 @@ class SupabaseStorageTests(unittest.TestCase):
         self.assertIn('asset_root / "knowledge"', api)
         self.assertIn('supabase_storage.py', vercel)
 
+    def test_background_training_is_local_only_and_syncs_training_assets(self):
+        server = (ROOT / 'server.py').read_text(encoding='utf-8')
+        worker = (ROOT / 'background_training.py').read_text(encoding='utf-8')
+        html = (ROOT / 'index.html').read_text(encoding='utf-8')
+        js = (ROOT / 'js/script.js').read_text(encoding='utf-8')
+        self.assertIn('/kezloapi/v1/training/start', server)
+        self.assertIn('_local_execution_request_allowed()', server)
+        self.assertIn('upload_asset_bundle(ROOT)', worker)
+        self.assertIn('start_sync_worker()', server)
+        self.assertIn('data-settings-panel="training"', html)
+        self.assertIn('startBackgroundTraining()', js)
+        self.assertIn('load_local_environment()', server)
+        self.assertTrue((ROOT / '.env.example').exists())
+
     def test_browser_workspace_saves_use_authenticated_supabase_storage(self):
         js = (ROOT / 'js/script.js').read_text(encoding='utf-8')
         self.assertIn("client.storage.from('kezlo-workspaces')", js)

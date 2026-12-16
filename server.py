@@ -35,6 +35,24 @@ def inference_no_grad():
     return lambda function: function
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def load_local_environment():
+    env_path = BASE_DIR / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key.replace("_", "").isalnum():
+            os.environ.setdefault(key, value)
+
+
+load_local_environment()
 RUNTIME_ASSET_ROOT = prepare_runtime_assets(BASE_DIR)
 DATA_DIR = RUNTIME_ASSET_ROOT / "data"
 BRAIN_PATH = DATA_DIR / "brain.json"
@@ -536,6 +554,13 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 health["model"] = get_model_details()
                 self.send_json(200, health)
             return
+        if parsed.path == "/kezloapi/v1/training/status":
+            if os.environ.get("VERCEL") or not self._local_execution_request_allowed():
+                self.send_json(403, {"error": "Background training is available only in the local Kezlo app."})
+            else:
+                from background_training import status as background_training_status
+                self.send_json(200, background_training_status())
+            return
         if parsed.path == "/kezloapi/v1/connectivity":
             RUNTIME.reload_if_needed()
             self.send_json(200, {
@@ -734,6 +759,18 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
             return
         if not isinstance(body, dict):
             self.send_json(400, {"error": "Request body must be a JSON object."})
+            return
+
+        if parsed.path == "/kezloapi/v1/training/start":
+            if os.environ.get("VERCEL") or not self._local_execution_request_allowed():
+                self.send_json(403, {"error": "Background training is available only in the local Kezlo app."})
+                return
+            try:
+                from background_training import start_training
+                result = start_training(body)
+                self.send_json(202 if result.get("started") else 409, result)
+            except (TypeError, ValueError) as exc:
+                self.send_json(400, {"error": str(exc)})
             return
 
         if parsed.path == "/kezloapi/v1/clone-website":
@@ -988,6 +1025,10 @@ def main():
     os.environ["KEZLO_PUBLIC_BIND"] = "1" if args.host not in {"127.0.0.1", "localhost", "::1"} else "0"
 
     server = ThreadingHTTPServer((args.host, args.port), KezloHTTPHandler)
+    if not os.environ.get("VERCEL"):
+        from background_training import start_automatic_training_worker, start_sync_worker
+        start_sync_worker()
+        start_automatic_training_worker()
     print(f"[Server] Kezlo running at http://{args.host}:{args.port}")
     try:
         server.serve_forever()

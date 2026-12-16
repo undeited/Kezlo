@@ -2369,7 +2369,7 @@
     }
 
     function setSettingsSection(sectionName) {
-        const valid = ['general', 'connection'];
+        const valid = ['general', 'connection', 'training'];
         const section = valid.includes(sectionName) ? sectionName : 'general';
         document.querySelectorAll('[data-settings-section]').forEach((button) => {
             const active = button.dataset.settingsSection === section;
@@ -2382,6 +2382,61 @@
             panel.hidden = !active;
             panel.classList.toggle('active', active);
         });
+        if (section === 'training') {
+            refreshBackgroundTrainingStatus();
+            if (!window.kezloTrainingStatusTimer) window.kezloTrainingStatusTimer = window.setInterval(() => {
+                const panel = document.querySelector('[data-settings-panel=\"training\"]');
+                if (panel && !panel.hidden) refreshBackgroundTrainingStatus();
+            }, 5000);
+        }
+    }
+
+
+    async function refreshBackgroundTrainingStatus() {
+        const title = document.getElementById('trainingStatusTitle');
+        const description = document.getElementById('trainingStatusDescription');
+        const progressDescription = document.getElementById('trainingProgressDescription');
+        const sync = document.getElementById('trainingSyncStatus');
+        const log = document.getElementById('trainingLog');
+        const button = document.getElementById('startBackgroundTrainingBtn');
+        if (!title || !description || !sync || !log || !button) return;
+        try {
+            const response = await fetch(settingsEndpoint('/kezloapi/v1/training/status'), { cache: 'no-store' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Local background training is unavailable.');
+            const running = data.status === 'running';
+            title.textContent = running ? 'Training is running' : `Training ${data.status || 'idle'}`;
+            description.textContent = data.last_error || (data.finished_at ? `Last finished: ${new Date(data.finished_at).toLocaleString()}` : 'Training continues in the background while the local Kezlo process stays running.');
+            if (progressDescription) progressDescription.textContent = `${data.phase || data.status || 'Idle'} · ${Number(data.progress || 0)}%`;
+            sync.textContent = data.last_sync_error ? `Supabase sync issue (will retry): ${data.last_sync_error}` : data.last_sync_at ? `Last Supabase sync: ${new Date(data.last_sync_at).toLocaleString()}` : 'Waiting for the first Supabase sync.';
+            log.textContent = Array.isArray(data.log) && data.log.length ? data.log.join('\n') : 'No training activity yet.';
+            button.disabled = running;
+            button.textContent = running ? 'Training…' : 'Start training';
+        } catch (error) {
+            title.textContent = 'Local training unavailable';
+            description.textContent = error.message;
+            sync.textContent = 'Start Kezlo with setup_local.py and configure Supabase server credentials to enable background synchronization.';
+            button.disabled = true;
+        }
+    }
+
+    async function startBackgroundTraining() {
+        const button = document.getElementById('startBackgroundTrainingBtn');
+        const profile = document.getElementById('trainingProfileSelect')?.value || 'laptop';
+        if (button) { button.disabled = true; button.textContent = 'Starting…'; }
+        try {
+            const response = await fetch(settingsEndpoint('/kezloapi/v1/training/start'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ profile })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || data.reason || 'Could not start background training.');
+            await refreshBackgroundTrainingStatus();
+        } catch (error) {
+            showNetworkToast(error.message);
+            if (button) { button.disabled = false; button.textContent = 'Start training'; }
+        }
     }
 
     function initConnectivityMonitoring() {
@@ -2581,6 +2636,10 @@
             }
             if (target.closest('[data-settings-section]')) {
                 setSettingsSection(target.closest('[data-settings-section]').dataset.settingsSection);
+                return;
+            }
+            if (target.closest('#startBackgroundTrainingBtn')) {
+                startBackgroundTraining();
                 return;
             }
             if (target.closest('#retryConnectivityBtn')) {

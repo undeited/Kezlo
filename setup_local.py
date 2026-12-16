@@ -147,6 +147,7 @@ def bootstrap(args):
     local_env = os.environ.copy()
     local_env["KEZLO_ENABLE_LOCAL_RUNNER"] = "1"
     local_env["KEZLO_ENABLE_BROWSER_CLONE"] = "1"
+    local_env["KEZLO_ENABLE_BACKGROUND_TRAINING"] = "1"
     local_env["KEZLO_OCR_USE_TESSERACT"] = "0" if args.from_scratch_ocr_only else local_env.get("KEZLO_OCR_USE_TESSERACT", "1")
     print(f"\n[KEZLO] Starting local-only server at http://127.0.0.1:{args.port}", flush=True)
     _run([python, "server.py", "--host", "127.0.0.1", "--port", str(args.port)], env=local_env)

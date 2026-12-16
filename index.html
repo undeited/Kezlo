@@ -121,9 +121,43 @@
                     <button type="button" class="settings-nav-item" data-settings-section="connection">
                         <span class="settings-nav-icon">◉</span><span>Connection</span>
                     </button>
+                    <button type="button" class="settings-nav-item" data-settings-section="training">
+                        <span class="settings-nav-icon">↻</span><span>Training</span>
+                    </button>
                 </nav>
 
                 <div class="settings-content">
+                    <section class="settings-section" data-settings-panel="training" hidden>
+                        <div class="settings-section-heading">
+                            <h3>Background training</h3>
+                            <p>Train Kezlo in the background while the chat interface remains usable. Training outputs synchronize to your private Supabase storage automatically.</p>
+                        </div>
+                        <div class="settings-card">
+                            <div class="settings-row-copy">
+                                <strong id="trainingStatusTitle">Checking training status…</strong>
+                                <span id="trainingProgressDescription">Training progress will appear here.</span>
+                                <span id="trainingStatusDescription">Training runs on this computer, not inside Vercel.</span>
+                            </div>
+                            <div class="settings-divider"></div>
+                            <div class="settings-row">
+                                <div class="settings-row-copy"><strong>Training profile</strong><span>Choose a workload suitable for this device.</span></div>
+                                <select class="settings-select" id="trainingProfileSelect" aria-label="Training profile">
+                                    <option value="laptop">Laptop</option>
+                                    <option value="balanced">Balanced</option>
+                                    <option value="max-local">Maximum local</option>
+                                </select>
+                            </div>
+                            <div class="settings-card-footer">
+                                <span id="trainingSyncStatus">Supabase sync status unavailable.</span>
+                                <button type="button" class="settings-secondary-btn" id="startBackgroundTrainingBtn">Start training</button>
+                            </div>
+                        </div>
+                        <div class="settings-card settings-info-card">
+                            <strong>What happens</strong>
+                            <p>The background job runs all configured training stages without blocking the chat interface. Kezlo synchronizes knowledge, datasets, and checkpoints after each stage and on a schedule. Keep the local Kezlo process running until training finishes. Training may slow other applications.</p>
+                            <pre id="trainingLog" class="training-log" aria-live="polite">No training activity yet.</pre>
+                        </div>
+                    </section>
                     <section class="settings-section" data-settings-panel="connection" hidden>
                         <div class="settings-section-heading">
                             <h3>Connection</h3>

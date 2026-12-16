@@ -1817,3 +1817,5 @@ textarea::placeholder {
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+.training-log { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 9px; background: var(--bg-app); color: var(--text-secondary); font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
