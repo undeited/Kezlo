@@ -236,7 +236,7 @@
         dialog.id = 'cloneWebsiteDialog';
         dialog.className = 'clone-website-overlay';
         dialog.hidden = true;
-        dialog.innerHTML = `<section class="clone-website-panel" role="dialog" aria-modal="true" aria-labelledby="cloneWebsiteTitle"><header><div><h2 id="cloneWebsiteTitle">Clone Website</h2><p>Export a public website into a downloadable ZIP.</p></div><button type="button" class="clone-close-btn" id="cloneWebsiteClose" aria-label="Close">×</button></header><label for="cloneWebsiteUrl">Website URL</label><input id="cloneWebsiteUrl" type="url" placeholder="https://example.com" autocomplete="url"><label for="cloneWebsiteMode">Cloning mode</label><select id="cloneWebsiteMode"><option value="hosted">Standard hosted scan</option><option value="browser">Full browser capture (local Chromium)</option></select><label class="clone-consent"><input id="cloneWebsiteConsent" type="checkbox"><span>I own this website or have permission to download and reproduce its public files.</span></label><p class="clone-website-note">Browser capture renders pages, executes JavaScript, records public GET/HEAD network responses, scrolls for lazy-loaded assets, and follows same-site links. Full browser capture requires local Chromium; Vercel uses the bounded hosted scan. Neither mode can copy server-side code, databases, secrets, private/authenticated pages, or inaccessible resources.</p><div id="cloneWebsiteStatus" class="clone-website-status" aria-live="polite"></div><button type="button" id="cloneWebsiteStart" class="clone-start-btn">Download website ZIP</button></section>`;
+        dialog.innerHTML = `<section class="clone-website-panel" role="dialog" aria-modal="true" aria-labelledby="cloneWebsiteTitle"><header><div><h2 id="cloneWebsiteTitle">Clone Website</h2><p>Export a public website into a downloadable ZIP.</p></div><button type="button" class="clone-close-btn" id="cloneWebsiteClose" aria-label="Close">×</button></header><label for="cloneWebsiteUrl">Website URL</label><input id="cloneWebsiteUrl" type="url" placeholder="https://example.com" autocomplete="url"><label for="cloneWebsiteMode">Cloning mode</label><select id="cloneWebsiteMode"><option value="hosted">Standard hosted scan</option><option value="browser">Full browser capture (Kezlo Chromium)</option></select><label class="clone-consent"><input id="cloneWebsiteConsent" type="checkbox"><span>I own this website or have permission to download and reproduce its public files.</span></label><p class="clone-website-note">Browser capture renders pages, executes JavaScript, records public GET/HEAD network responses, scrolls for lazy-loaded assets, and follows same-site links. Kezlo manages its own pinned Chromium build and downloads it automatically on first use; no system Chrome installation is needed. First use requires internet access and a one-time browser download. Vercel continues using the bounded hosted scan. Neither mode can copy server-side code, databases, secrets, private/authenticated pages, or inaccessible resources.</p><div id="cloneWebsiteStatus" class="clone-website-status" aria-live="polite"></div><button type="button" id="cloneWebsiteStart" class="clone-start-btn">Download website ZIP</button></section>`;
         document.body.appendChild(dialog);
     }
 
@@ -255,7 +255,7 @@
             return;
         }
         start.disabled = true;
-        status.textContent = document.getElementById('cloneWebsiteMode')?.value === 'browser' ? 'Launching Chromium, rendering pages, and capturing public network resources…' : 'Scanning page links, stylesheets, and script URLs, then downloading discovered public files…';
+        status.textContent = document.getElementById('cloneWebsiteMode')?.value === 'browser' ? 'Preparing Kezlo Chromium if this is the first run, then rendering pages and capturing public network resources…' : 'Scanning page links, stylesheets, and script URLs, then downloading discovered public files…';
         try {
             const response = await fetch(settingsEndpoint('/kezloapi/v1/clone-website'), {
                 method: 'POST',
@@ -277,7 +277,8 @@
             link.remove();
             window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
             const warningText = result.warnings?.length ? ` ${result.warnings.length} files/pages were skipped or could not be read.` : '';
-            status.textContent = `ZIP downloaded: ${result.files} files across ${result.pages || 1} page(s) and ${result.hosts || 1} host(s) (${(result.bytes / 1048576).toFixed(2)} MB).${warningText}`;
+            const browserText = result.browser_engine ? ` using ${result.browser_engine} ${result.browser_version || ''}` : '';
+            status.textContent = `ZIP downloaded: ${result.files} files across ${result.pages || 1} page(s) and ${result.hosts || 1} host(s) (${(result.bytes / 1048576).toFixed(2)} MB)${browserText}.${warningText}`;
         } catch (error) {
             status.textContent = error.message || 'Website export failed.';
         } finally {
@@ -478,18 +479,13 @@
             }
             if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
                 window.setTimeout(() => {
-                    hydrateSupabaseSession(session).catch((error) => {
-                        console.error('[Kezlo] Could not restore Supabase account:', error);
-                    });
+                    hydrateSupabaseSession(session).catch(() => {});
                 }, 0);
             }
         });
 
         const { data, error } = await client.auth.getSession();
-        if (error) {
-            console.error('[Kezlo] Supabase session restore failed:', error.message);
-            return;
-        }
+        if (error) return;
         await hydrateSupabaseSession(data?.session || null);
     }
 
@@ -1199,7 +1195,6 @@
 
         const { data, error } = await executeAccountRpc('get_user_sessions', creds);
         if (error) {
-            // Never show cached chat data from a different account after a cloud failure.
             sessions = [];
             renderSessionList();
             renderActiveConversation();
@@ -1306,9 +1301,6 @@
     }
 
     function getInternalSupabaseEmail(username) {
-        // Supabase password auth accepts email or phone identifiers, not usernames.
-        // Encode the normalized username into a deterministic mailbox-shaped key on the reserved
-        // .invalid domain. Kezlo never shows it, collects it from users, or sends mail to it.
         const encoded = window.btoa(String(username).trim().toLowerCase())
             .replace(/=/g, '')
             .replace(/\+/g, '-')
@@ -1367,7 +1359,6 @@
 
     async function logoutUser() {
         const client = getSupabaseClient();
-        // Clear the UI immediately, then revoke the Supabase session remotely.
         supabaseSession = null;
         currentUser = null;
         sessions = [];
@@ -1381,9 +1372,7 @@
         if (client) {
             try {
                 await client.auth.signOut();
-            } catch (error) {
-                console.warn('[Kezlo] Remote sign-out did not complete:', error?.message || error);
-            }
+            } catch {}
         }
     }
 
@@ -2019,8 +2008,6 @@
                     use_web_search: Boolean(webSearchEnabled)
                 });
             } catch (worksheetError) {
-                // Keep the simpler OCR route as a fallback for minimal deployments
-                // that have not installed the optional worksheet dependencies.
                 try {
                     const imageResult = await callKezloTools('/kezloapi/v1/ocr', {
                         image_data_url: imageDataUrl,
@@ -2426,7 +2413,6 @@
         closeConfirmModal();
         initConnectivityMonitoring();
 
-        // Discard authentication tokens from the old local-account implementation.
         localStorage.removeItem('kezlo_auth_token');
         localStorage.removeItem('kezlo_auth_user');
         currentUser = null;
@@ -2439,9 +2425,7 @@
         updateAccountUI();
         renderSessionList();
         renderActiveConversation();
-        initializeSupabaseAuth().catch((error) => {
-            console.error('[Kezlo] Supabase initialization failed:', error);
-        });
+        initializeSupabaseAuth().catch(() => {});
 
         const inputEl = document.getElementById('promptInput');
         const sendBtn = document.getElementById('sendBtn');

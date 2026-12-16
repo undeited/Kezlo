@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Build, inspect, validate, and export Kezlo's offline knowledge index."""
 from pathlib import Path
 import argparse

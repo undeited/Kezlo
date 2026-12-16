@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Create a non-destructive worksheet preview with a side panel of solutions."""
 from __future__ import annotations
 

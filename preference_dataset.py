@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """JSONL preference dataset and padding-aware DataLoader helpers."""
 from __future__ import annotations
 import json

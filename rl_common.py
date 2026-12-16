@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Shared, exact-model utilities for Kezlo's local PyTorch alignment pipeline."""
 from __future__ import annotations
 
@@ -46,9 +46,6 @@ def load_model_config() -> dict[str, Any]:
 
 
 def load_tokenizer(checkpoint: dict | None = None) -> KezloTokenizer:
-    # Rebuild using the same code path as train.py. This current project uses
-    # the sorted character fallback vocabulary (101 tokens); a matching BPE
-    # tokenizer.json is honored automatically if one exists.
     pretrain_path = DATA_DIR / "pretrain.txt"
     fallback = [pretrain_path.read_text(encoding="utf-8", errors="ignore")] if pretrain_path.exists() else []
     tokenizer = KezloTokenizer(TOKENIZER_PATH, fallback_texts=fallback)

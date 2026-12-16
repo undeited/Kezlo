@@ -9,14 +9,14 @@ venv/
 data/*
 !data/workspaces/
 data/workspaces/*
-!data/workspaces/README.md
+!data/workspaces/.keep
 !data/brain.json
 !data/checkpoint.pth
 !data/dataset.jsonl
 !data/pretrain.txt
 !data/tokenizer.json
 custom_texts/*
-!custom_texts/README.md
+!custom_texts/.keep
 !data/model_card.json
 !data/preferences.jsonl
 !data/grpo_prompts.jsonl
@@ -31,4 +31,6 @@ custom_texts/*
 *.bin 
 *.safetensors 
 data/brain.json 
-*.pt 
+*.pt
+
+.kezlo-runtime/

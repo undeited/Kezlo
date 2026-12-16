@@ -96,15 +96,12 @@ class CodeRecipeLibrary:
             return None
         requested = self._requested_language(query)
         best = results[0]
-        # Reject vague/ambiguous matches instead of returning a merely related
-        # snippet (for example, a customer-count query for a duplicate-row query).
         runner_up_score = results[1]["score"] if len(results) > 1 else 0.0
         if best["score"] < 3.0 or best["overlap"] < 0.48:
             return None
         if runner_up_score and best["score"] - runner_up_score < max(0.8, best["score"] * 0.12):
             return None
 
-        # Do not give a Python example when the request explicitly requires Swift, etc.
         if requested:
             answer = best["answer"].lower()
             expected_fence = {

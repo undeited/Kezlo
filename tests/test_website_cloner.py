@@ -71,3 +71,74 @@ def test_browser_clone_rejects_credentials_and_non_http_schemes():
         _safe_http_url('https://user:pass@example.com/')
     with pytest.raises(CloneError):
         _safe_http_url('file:///etc/passwd')
+
+
+def test_managed_browser_runtime_uses_a_kezlo_specific_directory(monkeypatch, tmp_path):
+    import kezlo_browser_runtime
+    browser_home = tmp_path / "browser-runtime"
+    monkeypatch.setenv("KEZLO_BROWSER_HOME", str(browser_home))
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    configured = kezlo_browser_runtime.configure_browser_environment()
+    assert configured == browser_home
+    assert configured.is_dir()
+    assert __import__("os").environ["PLAYWRIGHT_BROWSERS_PATH"] == str(browser_home)
+
+
+def test_managed_browser_runtime_downloads_chromium_only_when_missing(monkeypatch, tmp_path):
+    import importlib.metadata
+    import kezlo_browser_runtime
+    executable = tmp_path / "chromium" / "chrome.exe"
+    monkeypatch.setenv("KEZLO_BROWSER_HOME", str(tmp_path / "browser-runtime"))
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "1.66.0")
+    monkeypatch.setattr(kezlo_browser_runtime, "_playwright_executable", lambda: executable)
+    installs = []
+
+    def install(command, timeout, purpose):
+        installs.append(purpose)
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        executable.write_bytes(b"managed chromium")
+
+    monkeypatch.setattr(kezlo_browser_runtime, "_run_install", install)
+    result = kezlo_browser_runtime.ensure_managed_chromium()
+    assert installs == ["Kezlo Chromium"]
+    assert result["browser_name"] == "Kezlo Chromium"
+    assert result["playwright_version"] == "1.66.0"
+    assert result["executable"] == str(executable)
+
+
+def test_managed_browser_runtime_reuses_existing_chromium(monkeypatch, tmp_path):
+    import importlib.metadata
+    import kezlo_browser_runtime
+    executable = tmp_path / "chromium" / "chrome.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"managed chromium")
+    monkeypatch.setenv("KEZLO_BROWSER_HOME", str(tmp_path / "browser-runtime"))
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "1.66.0")
+    monkeypatch.setattr(kezlo_browser_runtime, "_playwright_executable", lambda: executable)
+
+    def unexpected_install(*args, **kwargs):
+        raise AssertionError("An installed browser must be reused.")
+
+    monkeypatch.setattr(kezlo_browser_runtime, "_run_install", unexpected_install)
+    result = kezlo_browser_runtime.ensure_managed_chromium()
+    assert result["executable"] == str(executable)
+
+
+def test_browser_clone_rejects_mixed_public_and_private_dns_results(monkeypatch):
+    import browser_website_cloner
+    monkeypatch.setattr(
+        browser_website_cloner.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (2, 1, 6, "", ("93.184.216.34", 0)),
+            (2, 1, 6, "", ("127.0.0.1", 0)),
+        ],
+    )
+    assert browser_website_cloner._public_addresses("mixed.example") == set()
+
+
+def test_default_managed_browser_directory_is_inside_kezlo(monkeypatch):
+    import kezlo_browser_runtime
+    monkeypatch.delenv("KEZLO_BROWSER_HOME", raising=False)
+    expected = Path(kezlo_browser_runtime.__file__).resolve().parent / ".kezlo-runtime" / "chromium"
+    assert kezlo_browser_runtime.browser_runtime_directory() == expected

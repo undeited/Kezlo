@@ -7,6 +7,7 @@ import json
 import os
 import re
 import socket
+import sys
 import time
 import zipfile
 from collections import deque
@@ -14,6 +15,7 @@ from pathlib import PurePosixPath
 from urllib.parse import urljoin, urlsplit, urldefrag, unquote
 
 from website_cloner import CloneError, _local_path
+from kezlo_browser_runtime import BrowserRuntimeError, ensure_managed_chromium
 
 MAX_PAGES = 80
 MAX_RESOURCES = 500
@@ -34,9 +36,10 @@ def _public_addresses(host: str) -> set[str]:
         try:
             address = ipaddress.ip_address(value)
         except ValueError:
-            continue
-        if address.is_global:
-            result.add(str(address))
+            return set()
+        if not address.is_global:
+            return set()
+        result.add(str(address))
     return result
 
 
@@ -61,9 +64,12 @@ def _response_path(url: str, root_host: str) -> str:
 
 def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     try:
+        browser_runtime = ensure_managed_chromium()
         from playwright.sync_api import sync_playwright
+    except BrowserRuntimeError as exc:
+        raise CloneError(str(exc)) from exc
     except ImportError as exc:
-        raise CloneError("Browser cloning requires the optional Playwright installation. Run: python -m pip install -r requirements-browser-clone.txt && playwright install chromium") from exc
+        raise CloneError("Kezlo could not initialize its managed Chromium runtime.") from exc
 
     start_url = _safe_http_url(start_url.strip())
     root_host = (urlsplit(start_url).hostname or "").lower().rstrip(".")
@@ -77,6 +83,7 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     total_bytes = 0
     seen_requests = set()
     captured = 0
+    browser_version = None
 
     def capture_response(response):
         nonlocal total_bytes, captured
@@ -112,7 +119,12 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
             failures.append(url + " (" + type(exc).__name__ + ")")
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--no-sandbox"])
+        try:
+            browser = playwright.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--no-sandbox"])
+        except Exception as exc:
+            hint = " On Linux, install Chromium's required system libraries with `python -m playwright install-deps chromium`." if sys.platform.startswith("linux") else ""
+            raise CloneError(f"Kezlo Chromium is installed but could not start: {type(exc).__name__}.{hint}") from exc
+        browser_version = browser.version
         context = browser.new_context(ignore_https_errors=False, service_workers="block", accept_downloads=False, viewport={"width": 1440, "height": 1000})
         page = context.new_page()
         page.set_default_navigation_timeout(NAVIGATION_TIMEOUT_MS)
@@ -203,6 +215,9 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     output = io.BytesIO()
     report = {
         "mode": "browser-rendered static export",
+        "browser_engine": "Kezlo Chromium",
+        "browser_version": browser_version,
+        "playwright_version": browser_runtime["playwright_version"],
         "start_url": start_url,
         "pages_visited": len(visited_pages),
         "resources_captured": len(files),
@@ -216,7 +231,7 @@ def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
             archive.writestr(path, item["data"])
         archive.writestr("KEZLO-CLONE-REPORT.json", json.dumps(report, indent=2))
     host_name = re.sub(r"[^A-Za-z0-9._-]", "_", root_host)
-    return {"filename": host_name + "-website.zip", "files": len(files), "pages": len(visited_pages), "bytes": total_bytes, "hosts": len({(urlsplit(item['url']).hostname or '').lower() for item in files.values()}), "zip_base64": base64.b64encode(output.getvalue()).decode("ascii"), "warnings": failures[:30], "mode": "browser"}
+    return {"filename": host_name + "-website.zip", "files": len(files), "pages": len(visited_pages), "bytes": total_bytes, "hosts": len({(urlsplit(item['url']).hostname or '').lower() for item in files.values()}), "zip_base64": base64.b64encode(output.getvalue()).decode("ascii"), "warnings": failures[:30], "mode": "browser", "browser_engine": "Kezlo Chromium", "browser_version": browser_version, "playwright_version": browser_runtime["playwright_version"]}
 
 
 def main():

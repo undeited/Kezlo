@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
+                      
 """A from-scratch convolutional/recurrent CTC recognizer for text-line images."""
 from __future__ import annotations
 import string
 import torch
 import torch.nn as nn
 
-# CTC blank is always index 0. Printable ASCII is supported by this first model.
 CHARSET = string.printable.replace("\t", "").replace("\n", "").replace("\r", "")
 CHAR_TO_INDEX = {char: index + 1 for index, char in enumerate(CHARSET)}
 INDEX_TO_CHAR = {index + 1: char for index, char in enumerate(CHARSET)}
@@ -48,7 +47,6 @@ class KezloOCR(nn.Module):
         if images.ndim != 4 or images.size(1) != 1:
             raise ValueError("OCR images must have shape [batch, 1, height, width].")
         features = self.cnn(images)
-        # The two pooling stages reduce width by exactly four.
         sequence = features.mean(dim=2).transpose(1, 2).contiguous()
         sequence, _ = self.sequence(sequence)
         return self.classifier(sequence)

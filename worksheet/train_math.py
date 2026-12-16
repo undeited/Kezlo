@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Evaluate the local symbolic worksheet solver on generated labeled data.
 
 The symbolic solver is deterministic code, not a learned neural model. This
@@ -45,7 +45,6 @@ def evaluate(dataset: Path = DATA, output: Path = OUTPUT, limit: int = 0):
                 solved += 1
                 predicted = str(result.get("answer", ""))
                 expected = str(target)
-                # Compare exact symbolic values, accepting rational/decimal equivalence.
                 def values(value):
                     body = value.split("=", 1)[1] if "=" in value else value
                     parts = [part.strip() for part in body.split(",")]

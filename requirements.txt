@@ -1,1 +1,7 @@
 certifi>=2024.2.2
+playwright==1.66.0
+Pillow>=10.0
+numpy>=1.24
+sympy>=1.12
+torch>=2.2
+tokenizers>=0.15

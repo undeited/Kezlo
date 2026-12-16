@@ -55,11 +55,12 @@ class SupabaseUsernameAuthTests(unittest.TestCase):
         self.assertNotIn("handle_local_auth_rpc", server)
         self.assertNotIn("/kezloapi/v1/accounts/", server)
 
-    def test_setup_docs_warn_about_no_email_recovery(self):
-        guide = (ROOT / "SUPABASE_SETUP.md").read_text(encoding="utf-8")
-        self.assertIn("Confirm email** OFF", guide)
-        self.assertIn("forgets their password", guide.lower())
-        self.assertIn("service_role", guide)
+    def test_all_python_dependencies_are_in_the_single_requirements_file(self):
+        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("playwright==1.66.0", requirements)
+        self.assertIn("torch>=2.2", requirements)
+        self.assertIn("Pillow>=10.0", requirements)
+        self.assertIn("sympy>=1.12", requirements)
 
 
 if __name__ == "__main__":

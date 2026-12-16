@@ -151,8 +151,6 @@ def extract_google_links_and_results(page_html: str):
         if len(sources) >= 8:
             break
 
-    # Google occasionally changes the result-card wrappers. This looser parser
-    # keeps valid organic links available if the structured pass finds none.
     if not sources:
         for raw_href, raw_inner in re.findall(
             r'<a[^>]+href="([^\"]+)"[^>]*>([\s\S]*?)</a>', page_html, flags=re.IGNORECASE

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Train Kezlo's pairwise Bradley-Terry RewardModel using pure PyTorch."""
 from __future__ import annotations
 import argparse

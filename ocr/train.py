@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Train KezloOCR from random weights on locally generated synthetic text images."""
 from __future__ import annotations
 import argparse

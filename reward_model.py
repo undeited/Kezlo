@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Scalar reward head wrapped around the exact Kezlo KezloV2 Transformer."""
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ class RewardModel(nn.Module):
     def __init__(self, backbone, n_embd: int):
         super().__init__()
         self.backbone = backbone
-        # The exact same architecture/weights are loaded before this replacement.
         self.backbone.lm_head = nn.Linear(n_embd, 1, bias=True)
         self.backbone.lm_head._is_reward_head = True
         nn.init.normal_(self.backbone.lm_head.weight, mean=0.0, std=0.02)

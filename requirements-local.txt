@@ -1,3 +1,0 @@
--r requirements.txt
--r requirements-training.txt
--r requirements-worksheet.txt

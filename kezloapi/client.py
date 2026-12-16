@@ -103,6 +103,5 @@ class KezloClient:
         return self._get("/kezloapi/v1/tools/status")
 
 
-# Backwards-compatible aliases for scripts using the previous project name.
 KezloClient = KezloClient
 KezloClientError = KezloClientError

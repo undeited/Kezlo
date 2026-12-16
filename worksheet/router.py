@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Small from-scratch multinomial Naive Bayes worksheet question router."""
 from __future__ import annotations
 import json

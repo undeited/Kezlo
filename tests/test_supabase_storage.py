@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SupabaseStorageTests(unittest.TestCase):
     def test_asset_manifest_paths_are_limited_to_shared_data_roots(self):
-        self.assertEqual(_safe_asset_path('knowledge/programming/foundations.md'), 'knowledge/programming/foundations.md')
+        self.assertEqual(_safe_asset_path('knowledge/programming/foundations.txt'), 'knowledge/programming/foundations.txt')
         self.assertEqual(_safe_asset_path('data/worksheet/router_model.json'), 'data/worksheet/router_model.json')
         for value in ('../secret.txt', '/etc/passwd', 'custom_texts/../private.txt', 'api/index.py', '.env'):
             with self.subTest(value=value), self.assertRaises(SupabaseStorageError):

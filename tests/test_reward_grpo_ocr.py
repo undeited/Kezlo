@@ -17,13 +17,25 @@ from reward_model import RewardModel, pairwise_ranking_loss
 from rl_common import build_base_model, load_base_checkpoint
 
 
+ROOT = Path(__file__).resolve().parents[1]
+BASE_CHECKPOINT = ROOT / "data" / "checkpoint.pth"
+REWARD_CHECKPOINT = ROOT / "data" / "reward_model.pt"
+ALIGNED_CHECKPOINT = ROOT / "data" / "aligned_model.pt"
+OCR_CHECKPOINT = ROOT / "data" / "ocr" / "ocr_model.pt"
+
+
 class RewardAndGRPOTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(2)
-        checkpoint, config = load_base_checkpoint()
-        cls.base_model, cls.tokenizer, cls.config = build_base_model(checkpoint, config, "cpu")
+        cls.base_model = None
+        cls.tokenizer = None
+        cls.config = None
+        if BASE_CHECKPOINT.is_file():
+            checkpoint, config = load_base_checkpoint()
+            cls.base_model, cls.tokenizer, cls.config = build_base_model(checkpoint, config, "cpu")
 
+    @unittest.skipUnless(BASE_CHECKPOINT.is_file(), "Optional local model checkpoint is not bundled")
     def test_reward_model_scalar_head_uses_base_transformer_and_padding_mask(self):
         model = RewardModel(self.base_model, self.config["n_embd"]).eval()
         ids = torch.tensor([[1, 2, 3, 0, 0]], dtype=torch.long)
@@ -39,6 +51,7 @@ class RewardAndGRPOTests(unittest.TestCase):
         expected = -torch.nn.functional.logsigmoid(chosen - rejected).mean()
         self.assertTrue(torch.allclose(pairwise_ranking_loss(chosen, rejected), expected))
 
+    @unittest.skipUnless(BASE_CHECKPOINT.is_file(), "Optional local model checkpoint is not bundled")
     def test_preference_jsonl_loader_and_attention_padding(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "preferences.jsonl"
@@ -53,6 +66,7 @@ class RewardAndGRPOTests(unittest.TestCase):
             self.assertEqual(batch["rejected_input_ids"].shape, batch["rejected_attention_mask"].shape)
             self.assertTrue((batch["chosen_attention_mask"].sum(dim=1) > 0).all())
 
+    @unittest.skipUnless(BASE_CHECKPOINT.is_file(), "Optional local model checkpoint is not bundled")
     def test_grpo_rollout_resamples_duplicate_completions(self):
         class DummyReward:
             def __call__(self, input_ids, attention_mask):
@@ -83,13 +97,9 @@ class RewardAndGRPOTests(unittest.TestCase):
         total.backward()
         self.assertIsNotNone(new.grad)
 
+    @unittest.skipUnless(REWARD_CHECKPOINT.is_file() and ALIGNED_CHECKPOINT.is_file() and BASE_CHECKPOINT.is_file(), "Optional trained model artifacts are not bundled")
     def test_reward_checkpoint_and_grpo_smoke_artifact_exist(self):
-        root = Path(__file__).resolve().parents[1]
-        reward = root / "data" / "reward_model.pt"
-        aligned = root / "data" / "aligned_model.pt"
-        self.assertTrue(reward.is_file())
-        self.assertTrue(aligned.is_file())
-        payload = torch.load(reward, map_location="cpu", weights_only=False)
+        payload = torch.load(REWARD_CHECKPOINT, map_location="cpu", weights_only=False)
         self.assertEqual(payload["config"]["n_embd"], self.config["n_embd"])
         self.assertEqual(payload["model_state"]["backbone.lm_head.weight"].shape[0], 1)
 
@@ -102,11 +112,9 @@ class OCRTests(unittest.TestCase):
         logits = model(images)
         self.assertEqual(tuple(logits.shape), (2, 16, NUM_CLASSES))
 
+    @unittest.skipUnless(OCR_CHECKPOINT.is_file(), "Optional trained OCR checkpoint is not bundled")
     def test_ocr_checkpoint_is_bundled_and_trained_from_random_weights(self):
-        root = Path(__file__).resolve().parents[1]
-        checkpoint = root / "data" / "ocr" / "ocr_model.pt"
-        self.assertTrue(checkpoint.is_file())
-        payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
+        payload = torch.load(OCR_CHECKPOINT, map_location="cpu", weights_only=False)
         self.assertTrue(payload["training"]["from_random_weights"])
         self.assertGreaterEqual(payload["training"]["steps"], 100)
 

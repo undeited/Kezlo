@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Split OCR output into likely worksheet questions and their answer choices."""
 from __future__ import annotations
 import re
@@ -27,7 +27,6 @@ def extract_choices(text: str) -> list[dict]:
         content = match.group(2).strip(" ;,")
         if content:
             choices.append({"label": label, "text": content})
-    # Handle each choice appearing on a separate line.
     if not choices:
         for line in text.splitlines():
             match = re.match(r"^\s*([A-D])\s*[).:]\s*(.+)$", line, re.I)
@@ -51,15 +50,11 @@ def split_questions(text: str, max_questions: int = 30) -> list[dict]:
                 groups.append(" ".join(current))
             current = [match.group(1).strip()]
         elif current and QUESTION_START.match(line) and len(" ".join(current)) >= 10:
-            # Some phone OCR drops question numbers and blank lines. Recognize
-            # common new-question stems so the entire page does not become one item.
             groups.append(" ".join(current))
             current = [line]
         elif current:
             current.append(line)
         elif len(line) >= 12:
-            # Before the first numbered problem, preserve directions/questions
-            # but discard common worksheet titles and course headers.
             is_direction = re.search(r"\b(show|round|use the|read the|answer the|complete|write|match|graph|simplify|solve|evaluate|find|calculate|explain|describe|define|what|why|how)\b", line, re.I)
             is_admin = re.match(r"^(name|date|class|period|student|teacher|directions|instructions)\s*[:.]?", line, re.I)
             if is_direction and not is_admin:
@@ -68,7 +63,6 @@ def split_questions(text: str, max_questions: int = 30) -> list[dict]:
         groups.append(" ".join(current))
 
     if not groups:
-        # OCR often misses question numbers; use paragraph/line chunks as a fallback.
         paragraphs = [p.strip().replace("\n", " ") for p in re.split(r"\n\s*\n", cleaned) if len(p.strip()) >= 12]
         groups = paragraphs or [line for line in lines if len(line) >= 12]
 

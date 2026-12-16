@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Offline symbolic worksheet solver with explicit, checkable solution steps.
 
 Uses SymPy locally for symbolic algebra. No model or network API is called.
@@ -14,7 +14,7 @@ try:
         parse_expr, standard_transformations, implicit_multiplication_application,
         convert_xor, rationalize,
     )
-except Exception:  # pragma: no cover - surfaced as a clear capability status
+except Exception:  
     sp = None
     parse_expr = None
 
@@ -44,7 +44,7 @@ def _normalise_math(text: str) -> str:
 
 def _safe_parse(expr: str):
     if sp is None or parse_expr is None:
-        raise RuntimeError("SymPy is not installed. Run setup_local.py or install requirements-worksheet.txt.")
+        raise RuntimeError("SymPy is not installed. Run setup_local.py or install requirements.txt.")
     if not expr or len(expr) > 180:
         raise ValueError("No clear mathematical expression was found.")
     if not re.fullmatch(r"[0-9A-Za-z+*/().^=<>!\-]+", expr):
@@ -54,7 +54,6 @@ def _safe_parse(expr: str):
     names = set(re.findall(r"[a-zA-Z]+", expr))
     allowed_names = {"pi", "sqrt", "sin", "cos", "tan", "log", "ln", "abs", "exp"}
     if names - allowed_names and any(len(name) > 1 for name in names - allowed_names):
-        # Multi-character words are not allowed as implicit function calls.
         raise ValueError("Please check the OCR text: an unexpected word was mixed into the equation.")
     symbols = {name: sp.Symbol(name) for name in set(re.findall(r"[a-zA-Z]", expr)) if name not in {"p", "i"} and name != "s"}
     local = {
@@ -82,7 +81,6 @@ def _extract_expression(raw: str) -> str:
     expr = re.sub(r"\b(?:solve|simplify|evaluate|factor|expand|find|calculate|compute|what is|work out|determine)\b", " ", expr, flags=re.I)
     expr = re.sub(r"\b(?:for|the value of|the expression|the equation|the variable)\b", " ", expr, flags=re.I)
     expr = expr.strip(" ?.:;\n")
-    # Prefer an explicit equation; otherwise prefer the strongest math-looking span.
     eq_match = re.search(r"([0-9A-Za-zπ√. ()+*/^×÷−\-]+=[0-9A-Za-zπ√. ()+*/^×÷−\-]+)", expr)
     if eq_match:
         return eq_match.group(1).strip()
@@ -106,7 +104,6 @@ def solve_math_question(question: str) -> dict:
         return {"ok": False, "reason": "The question is empty."}
     low = raw.casefold()
 
-    # Word-problem templates are handled before general symbolic parsing.
     percent = re.search(r"(-?\d+(?:\.\d+)?)\s*%\s*of\s*(-?\d+(?:\.\d+)?)", raw, re.I)
     if percent:
         rate, amount = map(float, percent.groups())
@@ -166,8 +163,6 @@ def solve_math_question(question: str) -> dict:
             shown = int(answer) if answer.is_integer() else round(answer, 8)
             return _success(str(shown), [f"Add the values: {' + '.join(map(str, values))} = {sum(values):g}.", f"Divide by the {len(values)} values: {sum(values):g} / {len(values)} = {shown}."], "mean", 0.97)
 
-    # Solve ordinary two-equation systems from a line such as
-    # "Solve the system: 2x + y = 7; x - y = 2".
     if re.search(r"\b(system|simultaneous equations)\b", low):
         system_text = re.split(r"[:：]", raw, maxsplit=1)[-1]
         pieces = [part.strip(" .;\n") for part in re.split(r"[;\n]+|\band\b", system_text, flags=re.I) if "=" in part]
@@ -189,10 +184,8 @@ def solve_math_question(question: str) -> dict:
                     return _success(answer, steps, "linear_system", 0.96)
                 return _success("No solution", ["Set the equations equal as a system.", "The system has no common solution."], "linear_system", 0.94)
         except Exception:
-            # Fall through to the safe single-expression parser; do not guess.
             pass
 
-    # Extract and parse a symbolic equation or expression.
     expr = _normalise_math(_extract_expression(raw))
     if not re.search(r"\d", expr):
         return {"ok": False, "reason": "No clear numeric or algebraic expression was detected. Check the crop or recognized symbols."}

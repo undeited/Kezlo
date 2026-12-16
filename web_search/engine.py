@@ -62,7 +62,6 @@ def _enrich_sources(sources: list[dict]) -> list[dict]:
                 item["image_urls"] = []
                 output.append(item)
 
-    # Preserve Google's result relevance order, not network completion order.
     by_url = {item.get("search_url"): item for item in output}
     ordered = []
     for source in candidates:

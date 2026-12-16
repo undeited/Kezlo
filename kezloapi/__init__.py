@@ -60,9 +60,6 @@ class KezloAPI:
             value,
             re.IGNORECASE,
         )
-        # A generic coding verb + coding subject catches unfamiliar and niche
-        # languages (for example COBOL, Brainfuck, or a private DSL) without
-        # requiring every language name to be hard-coded here.
         coding_subject = re.search(
             r"\b(code|coding|program|programming|script|function|class|source|algorithm|compiler|interpreter|runtime|language)\b",
             value, re.IGNORECASE,
@@ -101,8 +98,6 @@ class KezloAPI:
         code_mode = self.is_code_request(latest, force_code)
         hits = self.knowledge.search(latest, top_k=4 if code_mode else 3)
 
-        # The model's context window is intentionally respected. Character
-        # tokenizers need a much tighter prompt budget than subword tokenizers.
         model = self.runtime.model
         block_size = int(getattr(model, "block_size", 512)) if model is not None else 512
         is_bpe = bool(getattr(self.runtime, "is_bpe", False))
@@ -136,8 +131,6 @@ class KezloAPI:
             used_notes += len(line)
         notes = "Local notes (offline):\n" + "\n".join(note_lines) + "\n" if note_lines else ""
 
-        # Preserve the latest user request verbatim when possible. Keep a small
-        # conversation tail for context without letting old turns evict it.
         latest_limit = max(100, min(2200 if is_bpe else 250, budget - len(system) - len(notes) - 20))
         latest = latest[-latest_limit:]
         prompt_tail = f"User: {latest}\nKezlo:"
@@ -245,10 +238,8 @@ class KezloAPI:
 
 from .client import KezloClient, KezloClientError, KezloClient, KezloClientError
 
-# Compatibility aliases preserve existing integrations without using the old display brand.
 
 __all__ = ["KezloAPI", "KezloClient", "KezloClientError", "KezloAPI", "KezloClient", "KezloClientError"]
 
 
-# Backwards-compatible symbol for the legacy /kezloapi route namespace.
 KezloAPI = KezloAPI

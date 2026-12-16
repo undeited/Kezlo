@@ -32,9 +32,6 @@ MAX_RUNS_PER_MINUTE = 4
 MAX_CONCURRENT_RUNS = 1
 RUN_TIMEOUT_SECONDS = 10
 
-# The runner is language-agnostic at the process layer. These profiles cover
-# common installed toolchains; additional languages can be added in
-# config/runtime_profiles.json without changing the application code.
 RUNTIME_PROFILES: dict[str, dict[str, Any]] = {
     "python": {"extensions": [".py"], "steps": [["python3", "-I", "{file}"]], "alternates": [[["python", "-I", "{file}"]]]},
     "javascript": {"extensions": [".js", ".mjs", ".cjs"], "steps": [["node", "{file}"]]},
@@ -299,7 +296,6 @@ class KezloTools:
         if total_bytes > MAX_WORKSPACE_BYTES:
             raise ToolError("The combined project files exceed the 2 MB workspace limit.", 413)
 
-        # Account for already-existing files not being overwritten.
         existing_files = [p for p in workspace.rglob("*") if p.is_file() and not p.is_symlink()]
         new_paths = 0
         for relative_path, _content in normalized:
@@ -608,8 +604,6 @@ class KezloTools:
         exit_code = 0
         try:
             for index, argv in enumerate(steps):
-                # Every step is an argv vector. No shell, shell interpolation,
-                # or free-form command string is accepted by this endpoint.
                 step_result = self._run_process(argv, workspace)
                 if step_result["stdout"]:
                     outputs.append(step_result["stdout"])
@@ -719,8 +713,6 @@ class KezloTools:
 
     @staticmethod
     def _runtime_environment(workspace: Path) -> dict[str, str]:
-        # Do not pass provider keys, Supabase secrets, or the full server
-        # environment into a child process. This is hygiene, not isolation.
         keys = ("PATH", "SYSTEMROOT", "WINDIR", "PATHEXT")
         env = {key: os.environ[key] for key in keys if key in os.environ}
         env.update({
@@ -740,5 +732,4 @@ class KezloTools:
         return env
 
 
-# Backwards-compatible internal name for older integrations.
 KezloTools = KezloTools

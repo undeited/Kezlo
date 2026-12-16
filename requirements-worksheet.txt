@@ -1,2 +1,0 @@
--r requirements-vision.txt
-sympy>=1.12

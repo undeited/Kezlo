@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Generate completely local worksheet/router/math/OCR data from templates."""
 from __future__ import annotations
 import argparse
@@ -132,7 +132,6 @@ def build_ocr_rows(math_rows: list[dict], count: int = 8000, seed: int = 75):
         if rng.random() < 0.25:
             question = question.replace("x", "x ").replace(" = ", " = ")
         rows.append({"text": question, "target": question, "kind": "math-worksheet-line", "source": "synthetic-local-template"})
-    # Add common printed directions/labels too.
     for _ in range(max(100, count // 8)):
         rows.append({"text": rng.choice(["Show all work.", "Round to the nearest tenth.", "Write your answer in simplest form.", "Graph the equation.", "Check your answer.", "Name: __________ Date: __________"]), "kind": "worksheet-direction", "source": "synthetic-local-template"})
     return rows

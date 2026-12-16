@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Create local printable worksheet-page test images and ground-truth answers.
 
 These are synthetic evaluation fixtures, not externally sourced school papers.
@@ -73,7 +73,6 @@ def make_page(index: int, seed: int = 901, output_dir: Path = OUT) -> dict:
         y += 92
         draw.line((190, y + 24, 1350, y + 24), fill=(190, 190, 185), width=2)
         y += 205
-    # Add mild capture variation: low brightness, noise-like speckles, and skew.
     if index % 4 == 0:
         image = ImageEnhance.Brightness(image).enhance(0.78)
     elif index % 4 == 1:

@@ -31,7 +31,6 @@ if (window.location.protocol !== "file:") {
             }
         };
     } catch {
-        // Background worker unavailable
     }
 }
 

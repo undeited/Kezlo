@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Generate local training data and train Kezlo without hosted models or APIs."""
 from pathlib import Path
 import argparse
@@ -27,8 +27,6 @@ PROFILES = {
         "sft_steps": 120,
     },
     "max-local": {
-        # A larger local-only architecture selected to remain usable on a
-        # mainstream CPU-only laptop. Actual training time depends on hardware.
         "n_embd": 256,
         "n_head": 8,
         "n_layer": 8,

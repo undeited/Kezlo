@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """On-the-fly synthetic OCR training data; all samples are generated locally."""
 from __future__ import annotations
 import json
@@ -25,9 +25,8 @@ def allowed_text(value: str) -> str:
 def load_local_text_corpus(project_root: Path = BASE_DIR) -> list[str]:
     texts: list[str] = []
     candidates = [project_root / "data" / "pretrain.txt"]
-    candidates.extend((project_root / "knowledge").rglob("*.md"))
+    candidates.extend((project_root / "knowledge").rglob("*.txt"))
     candidates.extend((project_root / "custom_texts").rglob("*.txt"))
-    candidates.extend((project_root / "custom_texts").rglob("*.md"))
     for path in candidates:
         if not path.is_file() or path.stat().st_size > 5_000_000:
             continue
@@ -39,8 +38,6 @@ def load_local_text_corpus(project_root: Path = BASE_DIR) -> list[str]:
             cleaned = allowed_text(line)
             if 3 <= len(cleaned) <= 120:
                 texts.append(cleaned)
-    # Add worksheet-specific math lines so the same character recognizer sees
-    # algebra notation, fractions, arithmetic signs, and numbered directions.
     math_ocr = project_root / "data" / "worksheet" / "math_ocr_training.jsonl"
     if math_ocr.exists():
         with math_ocr.open("r", encoding="utf-8", errors="replace") as handle:
@@ -108,7 +105,6 @@ class SyntheticTextLineDataset(Dataset):
         if len(text) > 42:
             start = random.randint(0, max(0, len(text) - 42))
             text = text[start:start + 42].strip()
-        # Combine short entries sometimes to increase spacing variety.
         if len(text) < 28 and random.random() < 0.35:
             extra = allowed_text(random.choice(self.texts))[:24]
             text = (text + " " + extra).strip()[:42]
@@ -144,7 +140,6 @@ class SyntheticTextLineDataset(Dataset):
             image = image.filter(ImageFilter.GaussianBlur(radius=random.uniform(0.15, 0.65)))
         if random.random() < 0.25:
             image = ImageEnhance.Contrast(image).enhance(random.uniform(0.7, 1.5))
-        # The recognizer's input has dark ink as positive signal, bright paper as zero.
         import numpy as np
         pixels = 1.0 - (np.asarray(image, dtype="float32") / 255.0)
         width_padded = ((pixels.shape[1] + WIDTH_STRIDE - 1) // WIDTH_STRIDE) * WIDTH_STRIDE

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Pure-PyTorch GRPO alignment for Kezlo's exact KezloV2 base Transformer."""
 from __future__ import annotations
 import argparse
@@ -86,7 +86,6 @@ def generated_token_log_probs(model, input_ids, attention_mask, prompt_lengths, 
 
 
 def compute_grpo_loss(new_log_probs, old_log_probs, ref_log_probs, advantages, generated_mask, clip_epsilon: float, beta: float):
-    # Ratio and clipped surrogate are computed per generated token.
     log_ratio = (new_log_probs - old_log_probs).clamp(min=-20.0, max=20.0)
     ratio = torch.exp(log_ratio)
     advantage_tokens = advantages.unsqueeze(1).expand_as(ratio)
@@ -94,7 +93,6 @@ def compute_grpo_loss(new_log_probs, old_log_probs, ref_log_probs, advantages, g
     clipped = torch.clamp(ratio, 1.0 - clip_epsilon, 1.0 + clip_epsilon) * advantage_tokens
     policy_loss = -torch.minimum(unclipped, clipped)[generated_mask].mean()
 
-    # Non-negative per-token k3 estimate of KL(policy || reference).
     ref_delta = (ref_log_probs - new_log_probs).clamp(min=-20.0, max=20.0)
     kl_tokens = torch.exp(ref_delta) - ref_delta - 1.0
     mean_kl = kl_tokens[generated_mask].mean()
@@ -107,8 +105,6 @@ def rollout_for_prompt(prompt: str, policy_model, reward_model, tokenizer, group
     completions = []
     seen = set()
     effective_prompt = prompt_ids[-max(1, policy_model.block_size - max_new_tokens):]
-    # Resample duplicates so each prompt gets a genuinely distinct group when
-    # the model's sampling distribution permits it.
     for attempt in range(max(group_size * 12, group_size)):
         sample_temperature = max(float(temperature), 0.55) + min(attempt, 8) * 0.04
         sequence = generate_completion(policy_model, prompt_ids, tokenizer, max_new_tokens, sample_temperature, top_k)
@@ -123,8 +119,6 @@ def rollout_for_prompt(prompt: str, policy_model, reward_model, tokenizer, group
             f"Could only sample {len(completions)} distinct completions for a group of {group_size}. "
             "Increase max_new_tokens or temperature and retry."
         )
-    # Use the exact prompt length after generate_completion truncates to fit
-    # the response budget and model context window.
     prompt_lengths = [len(effective_prompt) for _ in completions]
     response_lengths = [max(1, len(sequence) - prompt_len) for sequence, prompt_len in zip(completions, prompt_lengths)]
     encoded, masks = pad_sequences(completions, tokenizer.stoi.get("\n", 0), device)
@@ -182,13 +176,10 @@ def train(args):
             prompt_lengths = torch.tensor(all_prompt_lengths, dtype=torch.long, device=device)
             response_lengths = torch.tensor(all_response_lengths, dtype=torch.long, device=device)
             advantages = torch.tensor(all_advantages, dtype=torch.float32, device=device)
-            # Store behavior-policy log-probabilities before the optimizer update.
             with torch.no_grad():
                 old_log_probs, generated_mask = generated_token_log_probs(policy_model, input_ids, attention_mask, prompt_lengths, response_lengths)
                 ref_log_probs, _ = generated_token_log_probs(ref_model, input_ids, attention_mask, prompt_lengths, response_lengths)
 
-            # This is a full-sequence differentiable policy pass; model.eval()
-            # disables dropout but does not disable autograd.
             new_log_probs, generated_mask = generated_token_log_probs(policy_model, input_ids, attention_mask, prompt_lengths, response_lengths)
             if not generated_mask.any():
                 raise RuntimeError("Rollout produced no generated tokens; increase max_new_tokens.")

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 from pathlib import Path
 import argparse
 import hashlib
@@ -160,7 +160,7 @@ def load_knowledge_documents():
     for path in sorted(knowledge_dir.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in SUPPORTED_SUFFIXES or path.suffix.lower() == ".jsonl":
             continue
-        if path.name.lower() == "readme.md":
+        if path.name.lower() == "readme.txt":
             continue
         if any(part.startswith(".") for part in path.relative_to(knowledge_dir).parts):
             continue

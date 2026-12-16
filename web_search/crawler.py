@@ -104,7 +104,6 @@ class PageParser(HTMLParser):
         if tag == "title" and self.title_depth:
             self.title_depth -= 1
         if tag in self.SKIP_TAGS and self.skip_stack:
-            # Pop through the matching skipped element; malformed HTML is common.
             for index in range(len(self.skip_stack) - 1, -1, -1):
                 if self.skip_stack[index] == tag:
                     del self.skip_stack[index:]
@@ -132,7 +131,6 @@ class PageParser(HTMLParser):
     def result(self):
         title = clean_text(" ".join(self.title_parts)) or self.og_title
         text = clean_text(" ".join(self.text_parts))
-        # Keep useful multi-paragraph separation after normalization.
         if not text:
             text = clean_text(" ".join(self.text_parts))
         return {
@@ -162,7 +160,6 @@ def fetch_html(url: str, timeout: float = 6.5, allow_xml: bool = False) -> tuple
         },
     )
     try:
-        # Use the configured certifi context when it is available.
         from urllib.request import HTTPSHandler
         opener = build_opener(SafeRedirectHandler(), HTTPSHandler(context=SSL_CONTEXT))
         with opener.open(request, timeout=timeout) as response:

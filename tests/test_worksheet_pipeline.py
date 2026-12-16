@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Regression tests for Kezlo's local worksheet and image-analysis pipeline."""
 from __future__ import annotations
 

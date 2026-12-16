@@ -41,7 +41,6 @@ def is_public_http_url(url: str, *, resolve_host: bool = True) -> bool:
         records = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
         if not records:
             return False
-        # If a hostname resolves to even one non-public address, reject it.
         for record in records:
             try:
                 if not ipaddress.ip_address(record[4][0]).is_global:

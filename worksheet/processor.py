@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Local worksheet analysis: enhance, deskew, zoom, OCR, parse, and solve.
 
 No hosted vision model or AI API is used. Optional web research uses the
@@ -72,7 +72,6 @@ def _text_quality(text: str) -> float:
     useful = sum(char.isalnum() or char in "=+-*/().,%?$:'\"[]{}<>^√π" for char in chars)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     words = re.findall(r"[A-Za-z0-9]+", text)
-    # Reward math notation and structured line breaks, penalize symbol soup.
     quality = len(chars) * 0.7 + len(lines) * 12 + len(words) * 4 + (useful / len(chars)) * 35
     if re.search(r"\d\s*[=+*/^%-]\s*\d", text):
         quality += 35
@@ -130,7 +129,6 @@ def analyze_worksheet_bytes(
         raise ValueError("Image is empty or larger than the 7 MB upload limit.")
     enhanced, variants, image_meta = load_and_enhance(image_bytes)
 
-    # First pass: multiple enhancement modes on the complete page.
     variants_to_read = [
         ("enhanced full page", enhanced, 6),
         ("contrast full page", variants["contrast"], 11),
@@ -142,7 +140,6 @@ def analyze_worksheet_bytes(
         text, engine, confidence = _ocr(image, psm=psm)
         full_candidates.append((label, text, engine, confidence))
 
-    # Second pass: layout-based question blocks plus overlapping grid zooms.
     regions = detect_text_regions(enhanced, max_regions=18)
     region_crops = crop_regions(enhanced, regions[:10])
     grid_tiles = make_zoom_tiles(enhanced, max_tiles=6)
@@ -165,8 +162,6 @@ def analyze_worksheet_bytes(
         _text_quality(full_best[1]) >= 145 or full_line_count >= 3 or full_question_count >= 2
     )
     if full_is_readable:
-        # Full-page OCR preserves reading order and question boundaries. Zoom
-        # crops remain visible to the user but are not blindly concatenated.
         recognized_text = full_best[1].strip()
         engine = full_best[2]
     elif _text_quality(merged_tiles) > _text_quality(full_best[1]) * 1.08:
@@ -176,8 +171,6 @@ def analyze_worksheet_bytes(
         recognized_text = full_best[1].strip()
         engine = full_best[2] if full_best[1] else "unavailable"
 
-    # A final custom-CRNN pass makes the model useful even if the local
-    # Tesseract executable is not installed. It is accepted only at threshold.
     neural_full = _ocr_with_crnn(enhanced)
     if neural_full and neural_full[0].strip():
         if not recognized_text.strip() and neural_full[1] >= 0.52:
@@ -185,8 +178,6 @@ def analyze_worksheet_bytes(
         elif neural_full[1] >= 0.72 and _text_quality(neural_full[0]) > _text_quality(recognized_text) * 1.15:
             recognized_text, engine = neural_full[0], "kezlo-crnn-ctc"
 
-    # Tesseract sometimes renders a superscript 2 as an asterisk in printed
-    # algebra. Repair only the recognizable quadratic pattern x*2 +/- bx.
     recognized_text = re.sub(
         r"\b([A-Za-z])\*2(?=\s*[+-]\s*\d+\1\b)",
         r"\1^2", recognized_text, flags=re.I,
@@ -243,8 +234,6 @@ def analyze_worksheet_bytes(
                     result["web_error"] = str(exc)[:180]
         question_results.append(result)
 
-    # The original upload is never overwritten. Enhanced variants, solved
-    # answer panel, and zoom crops are separate previews for inspection.
     completed_preview = create_answer_notes_preview(enhanced, question_results)
     previews = [
         {"label": "Worksheet + answers and steps", "data_url": image_to_data_url(completed_preview)},

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Local OCR inference for uploaded images and publicly reachable web images."""
 from __future__ import annotations
 import io
@@ -78,7 +78,6 @@ def _prepare_image(image: Image.Image, max_width: int = 1280):
     if image.width * image.height > MAX_IMAGE_PIXELS:
         scale = (MAX_IMAGE_PIXELS / (image.width * image.height)) ** 0.5
         image = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))), Image.Resampling.LANCZOS)
-    # Keep aspect ratio; page segmentation happens before line normalization.
     gray = ImageOps.grayscale(image)
     if gray.width > max_width:
         scale = max_width / gray.width
@@ -112,10 +111,8 @@ def _otsu_threshold(image: Image.Image) -> int:
 
 def _segment_lines(gray: Image.Image) -> list[Image.Image]:
     import numpy as np
-    # Use horizontal ink projection to locate paragraph lines in ordinary scans/screenshots.
     threshold = _otsu_threshold(gray)
     pixels = np.asarray(gray, dtype="uint8")
-    # Avoid treating dim/gray paper backgrounds as foreground strokes.
     ink = pixels < min(180, max(70, threshold + 8))
     row_counts = ink.sum(axis=1)
     active = row_counts > max(1, int(gray.width * 0.003))
@@ -216,8 +213,6 @@ def read_image_bytes(image_bytes: bytes, filename: str = "uploaded image") -> di
         custom_text = "\n".join(line_texts)
         custom_confidence = sum(confidence_values) / len(confidence_values) if confidence_values else 0.0
 
-    # Optional local Tesseract fallback/companion. This invokes a computer-local
-    # executable, not a hosted OCR service or AI API. It is never downloaded.
     use_tesseract = os.environ.get("KEZLO_OCR_USE_TESSERACT", "1").lower() not in {"0", "false", "no"}
     tesseract_text = _decode_with_tesseract(gray) if use_tesseract else None
     if custom_text and custom_confidence >= 0.65:
@@ -227,8 +222,6 @@ def read_image_bytes(image_bytes: bytes, filename: str = "uploaded image") -> di
     elif tesseract_text:
         chosen_text, engine = tesseract_text, "local-tesseract-fallback"
     else:
-        # Suppress low-confidence guesses instead of presenting random characters
-        # as a successful transcription.
         chosen_text, engine = ("", "unavailable")
 
     return {

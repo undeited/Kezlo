@@ -9,14 +9,12 @@ from __future__ import annotations
 import os
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-# Account credentials and cloud-synced user data are managed by Supabase in
-# the browser. This Python function serves Kezlo's local inference/search API.
 os.environ.setdefault("KEZLO_DISABLE_MODEL_LOAD", "1")
 os.environ.setdefault("KEZLO_PUBLIC_BIND", "1")
 os.environ.setdefault("VERCEL", "1")
 os.environ.setdefault("KEZLO_WORKSPACE_DIR", "/tmp/kezlo-workspaces")
 
-from server import KezloHTTPHandler  # noqa: E402
+from server import KezloHTTPHandler  
 
 
 class handler(KezloHTTPHandler):
@@ -29,8 +27,6 @@ class handler(KezloHTTPHandler):
         if not target:
             return
 
-        # Only allow the two API prefixes. Never turn a rewrite parameter into
-        # an arbitrary filesystem path for SimpleHTTPRequestHandler.
         if not (target.startswith("/kezloapi/") or target.startswith("/api/v1/")):
             self.path = "/__invalid_kezlo_route__"
             return

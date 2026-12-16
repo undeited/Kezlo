@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Train the local multinomial Naive Bayes worksheet router from generated JSONL."""
 from __future__ import annotations
 import argparse

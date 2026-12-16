@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+                      
 """Offline page enhancement, deskewing, layout tiling, and preview generation.
 
 Uses Pillow and NumPy only. OpenCV is optional and is not required for the
@@ -50,19 +50,14 @@ def _projection_score(image: Image.Image) -> float:
         h = max(1, round(small.height * 900 / small.width))
         small = small.resize((900, h), Image.Resampling.BILINEAR)
     arr = np.asarray(ImageOps.grayscale(small), dtype=np.uint8)
-    # Cap the threshold below medium-gray paper backgrounds; otherwise a
-    # dim photo's entire page is misclassified as ink and deskew chooses a
-    # bogus large rotation from the page borders.
     ink = arr < min(175, max(70, _otsu_threshold(small) + 8))
     projection = ink.sum(axis=1).astype(np.float64)
-    # Horizontal text lines produce strong row-wise projection peaks.
     return float(np.var(projection))
 
 
 def _estimate_and_correct_skew(gray: Image.Image) -> tuple[Image.Image, float]:
     best_score = _projection_score(gray)
     best_angle = 0.0
-    # A small deterministic angle sweep corrects common phone-photo tilt.
     for angle in (-4, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 4):
         candidate = gray.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=255)
         score = _projection_score(candidate)
@@ -80,7 +75,6 @@ def _adaptive_threshold(gray: Image.Image) -> Image.Image:
     arr = np.asarray(gray, dtype=np.float32)
     height, width = arr.shape
     radius = max(9, min(35, int(min(height, width) * 0.025)))
-    # Integral-image box mean keeps this implementation fast without OpenCV.
     padded = np.pad(arr, ((radius, radius), (radius, radius)), mode="edge")
     integral = np.pad(padded, ((1, 0), (1, 0)), mode="constant").cumsum(0).cumsum(1)
     size = 2 * radius + 1
@@ -88,7 +82,6 @@ def _adaptive_threshold(gray: Image.Image) -> Image.Image:
              - integral[:height, size:size + width]
              - integral[size:size + height, :width]
              + integral[:height, :width]) / (size * size)
-    # Offset preserves faint pencil strokes while rejecting broad shadows.
     binary = np.where(arr > (local - 10.0), 255, 0).astype(np.uint8)
     return Image.fromarray(binary, mode="L")
 
@@ -106,7 +99,6 @@ def load_and_enhance(image_bytes: bytes) -> tuple[Image.Image, dict[str, Image.I
 
     gray = ImageOps.grayscale(image)
     gray, angle = _estimate_and_correct_skew(gray)
-    # Normalize uneven/low lighting toward a readable paper background.
     mean_brightness = float(np.asarray(gray, dtype=np.uint8).mean())
     brightness_factor = max(0.78, min(1.55, 184.0 / max(1.0, mean_brightness)))
     normalized = ImageOps.autocontrast(gray, cutoff=0.5)
@@ -117,7 +109,6 @@ def load_and_enhance(image_bytes: bytes) -> tuple[Image.Image, dict[str, Image.I
     threshold = _otsu_threshold(sharpened)
     binary = sharpened.point(lambda p: 255 if p > threshold else 0, mode="1").convert("L")
     adaptive = _adaptive_threshold(sharpened)
-    # Median filtering suppresses isolated sensor noise without external CV libraries.
     denoised = sharpened.filter(ImageFilter.MedianFilter(size=3))
 
     variants = {

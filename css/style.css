@@ -1273,7 +1273,7 @@ textarea::placeholder {
     cursor: pointer;
     padding: 0 4px;
 }
-/* Web search polish: preserves Kezlo's existing colors, spacing, and layout. */
+
 .message-sources .source-chip {
     animation: kezloSourceReveal 220ms ease-out both;
 }
@@ -1310,7 +1310,7 @@ textarea::placeholder {
     }
 }
 
-/* Full-page settings workspace. Uses Kezlo's existing palette and typography. */
+
 .settings-overlay {
     position: fixed;
     inset: 0;
@@ -1492,7 +1492,7 @@ textarea::placeholder {
 .network-toast[hidden] { display: none; }
 
 
-/* Username-only Supabase account note */
+
 .auth-account-note {
     margin: -8px 0 16px;
     color: var(--text-muted, #92929a);
@@ -1513,7 +1513,7 @@ textarea::placeholder {
 .settings-field > span { color: var(--text-muted); font-size: 11px; line-height: 1.5; }
 .settings-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 13px; }
 
-/* Image attachment preview and save-to-workspace action for generated code. */
+
 .attach-image-btn {
     width: 34px;
     height: 34px;
@@ -1584,7 +1584,7 @@ textarea::placeholder {
 }
 .save-code-file-btn:hover { color: var(--text-bright); background: var(--bg-hover); }
 
-/* Local worksheet analysis: compact, horizontally scrollable inspection previews. */
+
 .worksheet-preview-strip {
     margin: 12px 0 18px;
     padding: 12px;
