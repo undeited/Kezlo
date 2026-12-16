@@ -60,7 +60,7 @@ class SupabaseUsernameAuthTests(unittest.TestCase):
         self.assertIn("Pillow>=10.0", requirements)
         self.assertIn("numpy>=1.24", requirements)
         self.assertIn("sympy>=1.12", requirements)
-        self.assertIn("playwright==1.66.0", requirements.lower())
+        self.assertNotIn("playwright", requirements.lower())
         self.assertNotIn("torch", requirements.lower())
         self.assertNotIn("tokenizers", requirements.lower())
 

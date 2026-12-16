@@ -27,14 +27,14 @@ class DeploymentConfigTests(unittest.TestCase):
         included = function["includeFiles"]
         excluded = function["excludeFiles"]
         ignored = (PROJECT_ROOT / ".vercelignore").read_text(encoding="utf-8")
-        for path in ("browser_website_cloner.py", "kezlo_browser_runtime.py"):
+        for path in ("browser_website_cloner.py", "browserless_capture.js", "kezlo_browser_runtime.py"):
             self.assertIn(path, included)
             self.assertNotIn(path, ignored)
         for path in ("ocr/model.py", "ocr/data.py", "data/ocr/**", "grpo.py"):
             self.assertTrue(path in excluded or path in ignored)
         self.assertLessEqual(len(excluded), 256)
         requirements = (PROJECT_ROOT / "requirements.txt").read_text(encoding="utf-8")
-        self.assertIn("playwright==1.66.0", requirements)
+        self.assertNotIn("playwright", requirements.lower())
 
     def test_ocr_reader_imports_without_local_pytorch(self):
         code = "\n".join([

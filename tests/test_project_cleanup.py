@@ -23,7 +23,7 @@ def test_browser_capture_uses_remote_chromium_only():
     runtime = (ROOT / "kezlo_browser_runtime.py").read_text(encoding="utf-8")
     cloner = (ROOT / "browser_website_cloner.py").read_text(encoding="utf-8")
     setup = (ROOT / "setup_local.py").read_text(encoding="utf-8")
-    assert "connect_over_cdp" in runtime
+    assert "remote_browser_function_endpoint" in runtime
     assert ".launch(" not in cloner
     assert "playwright install chromium" not in setup
     assert "ensure_managed_chromium" not in setup

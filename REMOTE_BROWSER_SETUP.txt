@@ -1,20 +1,18 @@
 KEZLO HOSTED CHROMIUM SETUP
 
-Kezlo browser capture now uses a remote Chromium browser. Kezlo keeps only the Playwright Python client; it does not download, install, or launch a local Chromium binary.
+Kezlo uses Browserless to render websites in hosted Chromium. The browser-control function runs on Browserless through its HTTPS Function API. Kezlo does not start a local Playwright driver and does not install or download a local Chromium binary.
 
-1. Create an account with a hosted Chromium provider that offers a secure Chrome DevTools Protocol (CDP) WebSocket endpoint. Browserless is one compatible option.
-2. Copy the provider's complete secure WebSocket endpoint. For Browserless, the endpoint format is:
+1. Create or open a Browserless account and copy your API token.
+2. In Vercel, open Project Settings, then Environment Variables.
+3. Add KEZLO_BROWSER_WS_ENDPOINT with this value, replacing the placeholder with your actual token:
    wss://production-sfo.browserless.io?token=YOUR_BROWSERLESS_TOKEN
-3. Open the Vercel project settings, then Environment Variables.
-4. Add KEZLO_BROWSER_WS_ENDPOINT and paste the complete endpoint as its value. Keep it server-side and mark it sensitive when the provider supports that option. Do not place the URL or token in JavaScript, HTML, or a public repository.
-5. Redeploy Kezlo. Full browser capture will then connect to the remote browser. Standard hosted scan remains available without this setting.
-
-The Playwright Python client is installed from requirements.txt. The Chromium process and its browser memory run at the remote provider, not on the Kezlo host or user's device. Local setup does not download a browser binary either.
+4. Keep this value server-side, mark it sensitive when available, and never put it in JavaScript, HTML, or a public repository.
+5. Redeploy Kezlo. The server converts the configured Browserless host and token into the HTTPS /function endpoint automatically.
 
 Optional settings:
-KEZLO_BROWSER_CONNECT_TIMEOUT_MS=15000
+KEZLO_BROWSER_FUNCTION_TIMEOUT_MS=52000
 KEZLO_BROWSER_MAX_RUNTIME_SECONDS=45
 
-Vercel is configured with a 60-second function duration, and browser capture is limited to 50 seconds or less when VERCEL is enabled. Vercel also limits function responses to 4.5 MB; because Kezlo sends the ZIP in a JSON response, browser capture is capped at about 2.9 MB of source resources on Vercel. Larger sites need a non-serverless Kezlo host or a future object-storage download flow. Hosted browser providers can impose session, concurrency, time, and usage quotas or charges. A free plan is not guaranteed to provide unlimited use.
+Browser capture is intended for websites the operator owns or has permission to reproduce. It renders public pages and captures public GET/HEAD resources requested by those pages, follows same-site links, and scrolls to trigger lazy-loaded content. It does not export server-side source code, databases, secrets, private pages, authenticated sessions, or POST/PUT/DELETE side effects.
 
-Browser capture is intended for websites the operator owns or has permission to reproduce. It exports public pages and resources that the browser can access; it does not copy server-side source code, databases, secrets, or authenticated private content.
+Vercel limits function duration and response size. Browser capture is limited to about 2.9 MB of source resources on Vercel because the generated ZIP is returned through the JSON API. Larger websites need a non-serverless host or a future object-storage download flow. Browserless plans can impose session, concurrency, time, and usage limits or charges; check the current plan before using large exports.

@@ -73,44 +73,101 @@ def test_browser_clone_rejects_credentials_and_non_http_schemes():
         _safe_http_url('file:///etc/passwd')
 
 
-def test_remote_browser_requires_secure_websocket_endpoint(monkeypatch):
+def test_remote_browser_requires_secure_browserless_websocket_endpoint(monkeypatch):
     import kezlo_browser_runtime
     monkeypatch.delenv("KEZLO_BROWSER_WS_ENDPOINT", raising=False)
     with pytest.raises(kezlo_browser_runtime.BrowserRuntimeError, match="KEZLO_BROWSER_WS_ENDPOINT"):
         kezlo_browser_runtime.remote_browser_endpoint()
-    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "ws://browser.example/devtools")
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "ws://browser.example/devtools?token=secret")
     with pytest.raises(kezlo_browser_runtime.BrowserRuntimeError, match="wss://"):
         kezlo_browser_runtime.remote_browser_endpoint()
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "wss://browser.example/devtools")
+    with pytest.raises(kezlo_browser_runtime.BrowserRuntimeError, match="token"):
+        kezlo_browser_runtime.remote_browser_endpoint()
 
 
-def test_remote_browser_connects_over_cdp_without_launching_locally(monkeypatch):
-    import importlib.metadata
-    from types import SimpleNamespace
+def test_browserless_function_endpoint_uses_https_and_preserves_token(monkeypatch):
     import kezlo_browser_runtime
-    endpoint = "wss://browser.example/?token=secret"
-    calls = {}
-    browser = object()
-
-    def connect_over_cdp(received_endpoint, timeout):
-        calls["endpoint"] = received_endpoint
-        calls["timeout"] = timeout
-        return browser
-
-    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", endpoint)
-    monkeypatch.setenv("KEZLO_BROWSER_CONNECT_TIMEOUT_MS", "9000")
-    monkeypatch.setattr(importlib.metadata, "version", lambda name: "1.66.0")
-    playwright = SimpleNamespace(chromium=SimpleNamespace(connect_over_cdp=connect_over_cdp))
-    connected, metadata = kezlo_browser_runtime.connect_remote_chromium(playwright)
-    assert connected is browser
-    assert calls == {"endpoint": endpoint, "timeout": 9000}
-    assert metadata == {"playwright_version": "1.66.0", "browser_name": "Hosted Chromium"}
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "wss://production-sfo.browserless.io?token=secret&blockAds=true")
+    assert kezlo_browser_runtime.remote_browser_function_endpoint() == "https://production-sfo.browserless.io/function?token=secret&blockAds=true"
 
 
-def test_remote_browser_rejects_unencrypted_endpoints(monkeypatch):
+def test_remote_browser_rejects_non_websocket_endpoint(monkeypatch):
     import kezlo_browser_runtime
-    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "https://browser.example/devtools")
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "https://browser.example/devtools?token=secret")
     with pytest.raises(kezlo_browser_runtime.BrowserRuntimeError):
         kezlo_browser_runtime.remote_browser_endpoint()
+
+
+def test_browser_capture_function_uses_browserless_and_no_local_playwright_driver():
+    import browser_website_cloner
+    code = browser_website_cloner._browser_function_code()
+    assert "export default async ({ page, context })" in code
+    assert "page.setRequestInterception(true)" in code
+    assert "return zipFiles" in code
+    assert "connect_over_cdp" not in code
+
+
+def test_browserless_zip_parser_reads_metadata():
+    import io
+    import json
+    import zipfile
+    from browser_website_cloner import _read_browserless_zip
+    output = io.BytesIO()
+    report = {"resources_captured": 2, "pages_visited": 1, "bytes_captured": 12}
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("index.html", "<h1>Test</h1>")
+        archive.writestr("KEZLO-CLONE-REPORT.json", json.dumps(report))
+    data, parsed = _read_browserless_zip(output.getvalue())
+    assert data.startswith(b"PK\x03\x04")
+    assert parsed == report
+
+
+def test_browserless_clone_posts_function_to_provider_and_returns_verified_zip(monkeypatch):
+    import base64
+    import io
+    import json
+    import zipfile
+    import browser_website_cloner
+    output = io.BytesIO()
+    report = {"resources_captured": 1, "pages_visited": 1, "bytes_captured": 5, "hosts_captured": 1, "warnings": []}
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("index.html", "hello")
+        archive.writestr("KEZLO-CLONE-REPORT.json", json.dumps(report))
+    calls = {}
+
+    class Response(io.BytesIO):
+        status = 200
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            self.close()
+
+    def fake_urlopen(request, timeout):
+        calls["url"] = request.full_url
+        calls["payload"] = json.loads(request.data)
+        calls["timeout"] = timeout
+        return Response(output.getvalue())
+
+    monkeypatch.setenv("KEZLO_BROWSER_WS_ENDPOINT", "wss://production-sfo.browserless.io?token=secret")
+    monkeypatch.setattr(browser_website_cloner, "_safe_http_url", lambda value: value)
+    monkeypatch.setattr(browser_website_cloner, "urlopen", fake_urlopen)
+    result = browser_website_cloner.clone_with_browser("https://example.com/")
+    assert calls["url"] == "https://production-sfo.browserless.io/function?token=secret"
+    assert calls["payload"]["context"]["startUrl"] == "https://example.com/"
+    assert "page.setRequestInterception(true)" in calls["payload"]["code"]
+    assert result["files"] == 1
+    assert result["pages"] == 1
+    assert result["hosts"] == 1
+    assert base64.b64decode(result["zip_base64"]).startswith(b"PK\x03\x04")
+
+
+def test_browserless_error_response_is_classified():
+    import json
+    from browser_website_cloner import _read_browserless_zip
+    from website_cloner import CloneError
+    with pytest.raises(CloneError, match="could not capture"):
+        _read_browserless_zip(json.dumps({"ok": False, "code": "no_files", "error": "The browser could not capture any public website files."}).encode())
 
 
 def test_browser_clone_rejects_mixed_public_and_private_dns_results(monkeypatch):

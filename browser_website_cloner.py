@@ -1,7 +1,7 @@
 from __future__ import annotations
+
 import argparse
 import base64
-import ipaddress
 import io
 import json
 import os
@@ -9,20 +9,22 @@ import re
 import socket
 import time
 import zipfile
-from collections import deque
 from pathlib import PurePosixPath
-from urllib.parse import urljoin, urlsplit, urldefrag, unquote
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from website_cloner import CloneError, _local_path
-from kezlo_browser_runtime import BrowserRuntimeError, connect_remote_chromium
+from kezlo_browser_runtime import BrowserRuntimeError, remote_browser_function_endpoint
 
 MAX_PAGES = 80
 MAX_RESOURCES = 500
 MAX_FILE_BYTES = 2_900_000 if os.environ.get("VERCEL") else 4_000_000
 MAX_TOTAL_BYTES = 2_900_000 if os.environ.get("VERCEL") else 35_000_000
+
 def _max_runtime_seconds() -> int:
     default = 45 if os.environ.get("VERCEL") else 150
-    ceiling = 50 if os.environ.get("VERCEL") else 180
+    ceiling = 48 if os.environ.get("VERCEL") else 180
     try:
         configured = int(os.environ.get("KEZLO_BROWSER_MAX_RUNTIME_SECONDS", str(default)))
     except ValueError:
@@ -32,7 +34,6 @@ def _max_runtime_seconds() -> int:
 
 MAX_RUNTIME_SECONDS = _max_runtime_seconds()
 NAVIGATION_TIMEOUT_MS = 18000
-TEXT_TYPES = {"text/html", "application/xhtml+xml", "text/css", "application/javascript", "text/javascript", "application/x-javascript", "text/ecmascript", "application/json", "application/manifest+json", "image/svg+xml"}
 
 
 def _public_addresses(host: str) -> set[str]:
@@ -43,6 +44,7 @@ def _public_addresses(host: str) -> set[str]:
     result = set()
     for value in found:
         try:
+            import ipaddress
             address = ipaddress.ip_address(value)
         except ValueError:
             return set()
@@ -71,176 +73,111 @@ def _response_path(url: str, root_host: str) -> str:
     return path
 
 
-def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
+def _browser_function_code() -> str:
+    code_path = os.path.join(os.path.dirname(__file__), "browserless_capture.js")
     try:
-        from playwright.sync_api import sync_playwright
-    except ImportError as exc:
-        raise BrowserRuntimeError("Kezlo could not load the Playwright Python client. Install the dependencies from requirements.txt.") from exc
+        with open(code_path, "r", encoding="utf-8") as stream:
+            return stream.read()
+    except OSError as exc:
+        raise BrowserRuntimeError("Kezlo could not load its hosted browser capture function.") from exc
 
+
+def _browser_function_timeout() -> int:
+    try:
+        configured = int(os.environ.get("KEZLO_BROWSER_FUNCTION_TIMEOUT_MS", "52000"))
+    except ValueError:
+        configured = 52000
+    return max(10000, min(configured, 55000))
+
+
+def _read_browserless_zip(payload: bytes) -> tuple[bytes, dict]:
+    if payload.startswith(b"PK\x03\x04"):
+        archive_bytes = payload
+    else:
+        try:
+            error_payload = json.loads(payload.decode("utf-8", "replace"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            message = payload[:300].decode("utf-8", "replace").strip()
+            raise BrowserRuntimeError("Browserless returned an unexpected response instead of a ZIP archive." + (f" ({message})" if message else ""))
+        if isinstance(error_payload, dict) and error_payload.get("ok") is False:
+            code = str(error_payload.get("code", "browser_capture_failed"))[:80]
+            message = str(error_payload.get("error", "The hosted browser could not capture the website."))[:300]
+            if code == "no_files":
+                raise CloneError(message)
+            raise BrowserRuntimeError(message)
+        raise BrowserRuntimeError("Browserless returned an invalid website export response.")
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive_bytes), "r") as archive:
+            report = json.loads(archive.read("KEZLO-CLONE-REPORT.json").decode("utf-8"))
+    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise BrowserRuntimeError("Browserless returned a ZIP archive that Kezlo could not verify.") from exc
+    return archive_bytes, report
+
+
+def clone_with_browser(start_url: str, max_pages: int = MAX_PAGES) -> dict:
     start_url = _safe_http_url(start_url.strip())
     root_host = (urlsplit(start_url).hostname or "").lower().rstrip(".")
     max_pages = max(1, min(int(max_pages), MAX_PAGES))
-    started = time.monotonic()
-    queue = deque([start_url])
-    queued = {start_url}
-    visited_pages = set()
-    files = {}
-    failures = []
-    total_bytes = 0
-    seen_requests = set()
-    captured = 0
-    browser_version = None
-
-    def capture_response(response):
-        nonlocal total_bytes, captured
-        request = response.request
-        url = urldefrag(response.url)[0]
-        if request.method not in {"GET", "HEAD"} or url in seen_requests:
-            return
-        seen_requests.add(url)
-        if len(files) >= MAX_RESOURCES or time.monotonic() - started > MAX_RUNTIME_SECONDS:
-            return
-        try:
-            _safe_http_url(url)
-            status = response.status
-            if status < 200 or status >= 400 or request.resource_type in {"websocket", "eventsource"}:
-                return
-            headers = response.all_headers()
-            content_type = headers.get("content-type", "application/octet-stream").split(";", 1)[0].strip().lower()
-            length = int(headers.get("content-length", "0") or 0)
-            if length > MAX_FILE_BYTES:
-                failures.append(url + " (file too large)")
-                return
-            body = response.body()
-            if len(body) > MAX_FILE_BYTES or total_bytes + len(body) > MAX_TOTAL_BYTES:
-                failures.append(url + " (size limit reached)")
-                return
-            path = _response_path(url, root_host)
-            if path in files:
-                return
-            files[path] = {"url": url, "data": body, "type": content_type}
-            total_bytes += len(body)
-            captured += 1
-        except Exception as exc:
-            failures.append(url + " (" + type(exc).__name__ + ")")
-
-    with sync_playwright() as playwright:
-        browser, browser_runtime = connect_remote_chromium(playwright)
-        context = None
-        try:
-            browser_version = browser.version
-            context = browser.new_context(ignore_https_errors=False, service_workers="block", accept_downloads=False, viewport={"width": 1440, "height": 1000})
-            page = context.new_page()
-            page.set_default_navigation_timeout(NAVIGATION_TIMEOUT_MS)
-            page.set_default_timeout(5000)
-            page.on("popup", lambda popup: popup.close())
-
-            def guard(route):
-                request = route.request
-                try:
-                    if request.method not in {"GET", "HEAD"}:
-                        route.abort()
-                        return
-                    url = request.url
-                    _safe_http_url(url)
-                    if request.is_navigation_request() and (urlsplit(url).hostname or "").lower().rstrip(".") != root_host:
-                        route.abort()
-                        return
-                    route.continue_()
-                except Exception:
-                    route.abort()
-
-            page.route("**/*", guard)
-            page.on("response", capture_response)
-            while queue and len(visited_pages) < max_pages and time.monotonic() - started < MAX_RUNTIME_SECONDS:
-                target = queue.popleft()
-                if target in visited_pages:
-                    continue
-                visited_pages.add(target)
-                try:
-                    page.goto(target, wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
-                    try:
-                        page.wait_for_load_state("networkidle", timeout=3500)
-                    except Exception:
-                        pass
-                    try:
-                        for position in (0.35, 0.7, 1.0):
-                            page.evaluate("position => window.scrollTo(0, Math.max(0, document.body.scrollHeight * position))", position)
-                            page.wait_for_timeout(350)
-                        page.evaluate("() => window.scrollTo(0, 0)")
-                        page.wait_for_timeout(200)
-                    except Exception:
-                        pass
-                    try:
-                        rendered_html = page.content().encode("utf-8")
-                        rendered_url = urldefrag(page.url)[0]
-                        rendered_path = _response_path(rendered_url, root_host)
-                        if len(rendered_html) <= MAX_FILE_BYTES and total_bytes - len(files.get(rendered_path, {}).get("data", b"")) + len(rendered_html) <= MAX_TOTAL_BYTES:
-                            previous_size = len(files.get(rendered_path, {}).get("data", b""))
-                            files[rendered_path] = {"url": rendered_url, "data": rendered_html, "type": "text/html"}
-                            total_bytes += len(rendered_html) - previous_size
-                    except Exception:
-                        pass
-                    links = page.locator("a[href]").evaluate_all("els => els.map(a => a.href).filter(Boolean)")
-                    for link in links:
-                        clean = urldefrag(link)[0]
-                        parts = urlsplit(clean)
-                        if parts.scheme in {"http", "https"} and (parts.hostname or "").lower().rstrip(".") == root_host and clean not in queued and len(queued) < max_pages * 4:
-                            queued.add(clean)
-                            queue.append(clean)
-                except Exception as exc:
-                    failures.append(target + " (" + type(exc).__name__ + ")")
-
-        finally:
-            try:
-                if context is not None:
-                    context.close()
-            finally:
-                browser.close()
-
-    if not files:
-        raise CloneError("The browser could not capture any public website files. The site may block automated browsing or require authentication.")
-
-    url_to_path = {item["url"]: path for path, item in files.items()}
-    replacements = sorted(url_to_path.items(), key=lambda pair: len(pair[0]), reverse=True)
-    for path, item in files.items():
-        if item["type"] not in TEXT_TYPES:
-            continue
-        try:
-            text = item["data"].decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        for absolute, target_path in replacements:
-            relative = os.path.relpath(target_path, os.path.dirname(path) or ".").replace(os.sep, "/")
-            if not relative.startswith("."):
-                relative = "./" + relative
-            text = text.replace(absolute, relative)
-        item["data"] = text.encode("utf-8")
-
-    output = io.BytesIO()
-    report = {
-        "mode": "browser-rendered static export",
-        "browser_engine": "Hosted Chromium",
-        "browser_version": browser_version,
-        "playwright_version": browser_runtime["playwright_version"],
-        "start_url": start_url,
-        "pages_visited": len(visited_pages),
-        "resources_captured": len(files),
-        "bytes_captured": total_bytes,
-        "runtime_seconds": round(time.monotonic() - started, 2),
-        "limitations": ["Server-side code, databases, secrets, private pages, authenticated sessions, and POST/PUT/DELETE side effects are not exported.", "WebSockets, streaming APIs, browser storage, service-worker state, and some runtime-generated content cannot be reproduced as a static ZIP.", "External top-level navigation is not followed; public external resources requested by pages may be captured."],
-        "warnings": failures[:100],
+    endpoint = remote_browser_function_endpoint()
+    payload = {
+        "code": _browser_function_code(),
+        "context": {
+            "startUrl": start_url,
+            "maxPages": max_pages,
+            "maxResources": MAX_RESOURCES,
+            "maxFileBytes": MAX_FILE_BYTES,
+            "maxTotalBytes": MAX_TOTAL_BYTES,
+            "maxRuntimeMs": MAX_RUNTIME_SECONDS * 1000,
+            "navigationTimeout": NAVIGATION_TIMEOUT_MS,
+        },
     }
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, item in files.items():
-            archive.writestr(path, item["data"])
-        archive.writestr("KEZLO-CLONE-REPORT.json", json.dumps(report, indent=2))
+    request = Request(
+        endpoint,
+        data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/zip, application/octet-stream, application/json", "Cache-Control": "no-cache"},
+        method="POST",
+    )
+    started = time.monotonic()
+    try:
+        with urlopen(request, timeout=_browser_function_timeout() / 1000) as response:
+            if response.status < 200 or response.status >= 300:
+                raise BrowserRuntimeError(f"Browserless website capture failed with HTTP {response.status}.")
+            archive_bytes = response.read(MAX_TOTAL_BYTES + 600_000)
+            if len(archive_bytes) > MAX_TOTAL_BYTES + 600_000:
+                raise BrowserRuntimeError("The hosted website export exceeded Kezlo's response-size limit.")
+    except HTTPError as exc:
+        if exc.code in {401, 403}:
+            raise BrowserRuntimeError("Browserless rejected the API token. Check KEZLO_BROWSER_WS_ENDPOINT in Vercel environment variables.") from exc
+        if exc.code == 429:
+            raise BrowserRuntimeError("Browserless rate or concurrency limit was reached. Check the Browserless plan and active sessions.") from exc
+        if exc.code in {408, 504}:
+            raise BrowserRuntimeError("Browserless timed out while rendering the website.") from exc
+        raise BrowserRuntimeError(f"Browserless website capture failed with HTTP {exc.code}.") from exc
+    except URLError as exc:
+        reason = getattr(exc, "reason", None)
+        reason_name = type(reason).__name__ if reason is not None else type(exc).__name__
+        raise BrowserRuntimeError(f"Kezlo could not reach the Browserless Function API ({reason_name}).") from exc
+    except TimeoutError as exc:
+        raise BrowserRuntimeError("The Browserless Function API request timed out.") from exc
+    archive_bytes, report = _read_browserless_zip(archive_bytes)
     host_name = re.sub(r"[^A-Za-z0-9._-]", "_", root_host)
-    return {"filename": host_name + "-website.zip", "files": len(files), "pages": len(visited_pages), "bytes": total_bytes, "hosts": len({(urlsplit(item['url']).hostname or '').lower() for item in files.values()}), "zip_base64": base64.b64encode(output.getvalue()).decode("ascii"), "warnings": failures[:30], "mode": "browser", "browser_engine": "Hosted Chromium", "browser_version": browser_version, "playwright_version": browser_runtime["playwright_version"]}
+    return {
+        "filename": host_name + "-website.zip",
+        "files": int(report.get("resources_captured", 0)),
+        "pages": int(report.get("pages_visited", 0)),
+        "bytes": int(report.get("bytes_captured", 0)),
+        "hosts": int(report.get("hosts_captured", 0)),
+        "zip_base64": base64.b64encode(archive_bytes).decode("ascii"),
+        "warnings": report.get("warnings", [])[:30],
+        "mode": "browser",
+        "browser_engine": "Hosted Chromium via Browserless Function API",
+        "browser_version": report.get("browser_version"),
+        "runtime_seconds": report.get("runtime_seconds", round(time.monotonic() - started, 2)),
+    }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Export a public website using a real Chromium browser.")
+    parser = argparse.ArgumentParser(description="Export a public website using hosted Chromium.")
     parser.add_argument("url")
     parser.add_argument("-o", "--output", default=None)
     parser.add_argument("--max-pages", type=int, default=MAX_PAGES)
