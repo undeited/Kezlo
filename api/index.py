@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 os.environ.setdefault("KEZLO_DISABLE_MODEL_LOAD", "1")
 os.environ.setdefault("KEZLO_PUBLIC_BIND", "1")
 os.environ.setdefault("VERCEL", "1")
+os.environ.setdefault("KEZLO_WORKSPACE_DIR", "/tmp/kezlo-workspaces")
 
 from server import KezloHTTPHandler  # noqa: E402
 
