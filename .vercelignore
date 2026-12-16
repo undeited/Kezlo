@@ -1,0 +1,22 @@
+# Local development and training artifacts
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+tests/
+.git/
+
+# The hosted retrieval runtime does not load these large training files
+data/brain.json
+data/checkpoint.pth
+data/dataset.jsonl
+data/pretrain.txt
+data/tokenizer.json
+
+# Training-only code is not part of the serverless app
+train.py
+train_all.py
+generate.py
+tokenizer.py
+requirements-training.txt
+custom_texts/

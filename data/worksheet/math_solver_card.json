@@ -1,0 +1,22 @@
+{
+  "name": "Kezlo Local Symbolic Worksheet Solver",
+  "version": 1,
+  "implementation": "deterministic SymPy-backed local solver; no model API",
+  "generated_data_only": true,
+  "dataset": "math_training.jsonl",
+  "examples": 1500,
+  "solved": 1500,
+  "exact_match": 1500,
+  "solve_rate": 1.0,
+  "exact_rate": 1.0,
+  "categories": {
+    "linear_equation": 564,
+    "quadratic_equation": 188,
+    "percentage": 187,
+    "arithmetic": 187,
+    "geometry": 187,
+    "statistics": 187
+  },
+  "sample_failures": [],
+  "notice": "Synthetic template evaluation is a regression check, not an estimate of real-world OCR/worksheet accuracy."
+}

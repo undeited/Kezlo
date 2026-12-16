@@ -1,0 +1,668 @@
+{
+  "generated_from_scratch": true,
+  "external_apis": false,
+  "sample_pages": 20,
+  "format": "synthetic printed algebra worksheet images with JSON ground truth",
+  "records": [
+    {
+      "file": "worksheet_01.jpg",
+      "index": 1,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 902
+    },
+    {
+      "file": "worksheet_02.jpg",
+      "index": 2,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 903
+    },
+    {
+      "file": "worksheet_03.jpg",
+      "index": 3,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 5x + 2 = 27",
+          "answer": "x = 5"
+        },
+        {
+          "number": 2,
+          "question": "What is 40% of 75?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 9 = 0",
+          "answer": "x = -3, 3"
+        },
+        {
+          "number": 4,
+          "question": "Find the area of a triangle with base 10 and height 6",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Simplify 3x + 4x - 2",
+          "answer": "7x - 2"
+        }
+      ],
+      "synthetic": true,
+      "seed": 904
+    },
+    {
+      "file": "worksheet_04.jpg",
+      "index": 4,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 905
+    },
+    {
+      "file": "worksheet_05.jpg",
+      "index": 5,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 906
+    },
+    {
+      "file": "worksheet_06.jpg",
+      "index": 6,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 5x + 2 = 27",
+          "answer": "x = 5"
+        },
+        {
+          "number": 2,
+          "question": "What is 40% of 75?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 9 = 0",
+          "answer": "x = -3, 3"
+        },
+        {
+          "number": 4,
+          "question": "Find the area of a triangle with base 10 and height 6",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Simplify 3x + 4x - 2",
+          "answer": "7x - 2"
+        }
+      ],
+      "synthetic": true,
+      "seed": 907
+    },
+    {
+      "file": "worksheet_07.jpg",
+      "index": 7,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 908
+    },
+    {
+      "file": "worksheet_08.jpg",
+      "index": 8,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 909
+    },
+    {
+      "file": "worksheet_09.jpg",
+      "index": 9,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 5x + 2 = 27",
+          "answer": "x = 5"
+        },
+        {
+          "number": 2,
+          "question": "What is 40% of 75?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 9 = 0",
+          "answer": "x = -3, 3"
+        },
+        {
+          "number": 4,
+          "question": "Find the area of a triangle with base 10 and height 6",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Simplify 3x + 4x - 2",
+          "answer": "7x - 2"
+        }
+      ],
+      "synthetic": true,
+      "seed": 910
+    },
+    {
+      "file": "worksheet_10.jpg",
+      "index": 10,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 911
+    },
+    {
+      "file": "worksheet_11.jpg",
+      "index": 11,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 912
+    },
+    {
+      "file": "worksheet_12.jpg",
+      "index": 12,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 5x + 2 = 27",
+          "answer": "x = 5"
+        },
+        {
+          "number": 2,
+          "question": "What is 40% of 75?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 9 = 0",
+          "answer": "x = -3, 3"
+        },
+        {
+          "number": 4,
+          "question": "Find the area of a triangle with base 10 and height 6",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Simplify 3x + 4x - 2",
+          "answer": "7x - 2"
+        }
+      ],
+      "synthetic": true,
+      "seed": 913
+    },
+    {
+      "file": "worksheet_13.jpg",
+      "index": 13,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 914
+    },
+    {
+      "file": "worksheet_14.jpg",
+      "index": 14,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 915
+    },
+    {
+      "file": "worksheet_15.jpg",
+      "index": 15,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 5x + 2 = 27",
+          "answer": "x = 5"
+        },
+        {
+          "number": 2,
+          "question": "What is 40% of 75?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 9 = 0",
+          "answer": "x = -3, 3"
+        },
+        {
+          "number": 4,
+          "question": "Find the area of a triangle with base 10 and height 6",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Simplify 3x + 4x - 2",
+          "answer": "7x - 2"
+        }
+      ],
+      "synthetic": true,
+      "seed": 916
+    },
+    {
+      "file": "worksheet_16.jpg",
+      "index": 16,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 917
+    },
+    {
+      "file": "worksheet_17.jpg",
+      "index": 17,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 918
+    },
+    {
+      "file": "worksheet_18.jpg",
+      "index": 18,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 5x + 2 = 27",
+          "answer": "x = 5"
+        },
+        {
+          "number": 2,
+          "question": "What is 40% of 75?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 9 = 0",
+          "answer": "x = -3, 3"
+        },
+        {
+          "number": 4,
+          "question": "Find the area of a triangle with base 10 and height 6",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Simplify 3x + 4x - 2",
+          "answer": "7x - 2"
+        }
+      ],
+      "synthetic": true,
+      "seed": 919
+    },
+    {
+      "file": "worksheet_19.jpg",
+      "index": 19,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 2x + 3 = 11",
+          "answer": "x = 4"
+        },
+        {
+          "number": 2,
+          "question": "What is 25% of 80?",
+          "answer": "20"
+        },
+        {
+          "number": 3,
+          "question": "Solve x^2 - 5x + 6 = 0",
+          "answer": "x = 2, 3"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 7 + 4 * 2",
+          "answer": "15"
+        },
+        {
+          "number": 5,
+          "question": "Find the mean of 4, 8, 10, 14",
+          "answer": "9"
+        }
+      ],
+      "synthetic": true,
+      "seed": 920
+    },
+    {
+      "file": "worksheet_20.jpg",
+      "index": 20,
+      "questions": [
+        {
+          "number": 1,
+          "question": "Solve for x: 3x - 5 = 16",
+          "answer": "x = 7"
+        },
+        {
+          "number": 2,
+          "question": "What is 15% of 200?",
+          "answer": "30"
+        },
+        {
+          "number": 3,
+          "question": "Factor x^2 - 7x + 12",
+          "answer": "(x - 3)(x - 4)"
+        },
+        {
+          "number": 4,
+          "question": "Evaluate 12 + 6 * 3",
+          "answer": "30"
+        },
+        {
+          "number": 5,
+          "question": "Find the area of a rectangle with length 9 and width 4",
+          "answer": "36"
+        }
+      ],
+      "synthetic": true,
+      "seed": 921
+    }
+  ]
+}

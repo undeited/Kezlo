@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/kezloapi/:path*",
+      "destination": "/api?__kezlo_path=/kezloapi/:path*"
+    },
+    {
+      "source": "/api/v1/:path*",
+      "destination": "/api?__kezlo_path=/api/v1/:path*"
+    }
+  ],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "{server.py,knowledge_base.py,kezloapi/**,knowledge/**,web_search/**}",
+      "excludeFiles": "{tests/**,data/**,train.py,train_all.py,generate.py,tokenizer.py,custom_texts/**,README.md,render.yaml}"
+    }
+  }
+}

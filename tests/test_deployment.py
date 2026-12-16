@@ -1,0 +1,123 @@
+import json
+import socket
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+from api.index import handler
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class DeploymentConfigTests(unittest.TestCase):
+    def test_vercel_config_routes_both_api_prefixes(self):
+        config = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
+        sources = {item["source"] for item in config["rewrites"]}
+        self.assertIn("/kezloapi/:path*", sources)
+        self.assertIn("/api/v1/:path*", sources)
+        self.assertIn("api/index.py", config["functions"])
+
+    def test_render_blueprint_uses_supabase_for_accounts_not_a_local_disk(self):
+        text = (PROJECT_ROOT / "render.yaml").read_text(encoding="utf-8")
+        self.assertIn("healthCheckPath: /kezloapi/v1/health", text)
+        self.assertIn("--host 0.0.0.0 --port $PORT", text)
+        self.assertNotIn("mountPath:", text)
+        self.assertNotIn("KEZLO_DB_PATH", text)
+        self.assertTrue((PROJECT_ROOT / "supabase/schema.sql").exists())
+
+    def test_vercel_adapter_restores_path_and_preserves_query(self):
+        fake = SimpleNamespace(
+            path="/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fknowledge%2Fsearch&q=python"
+        )
+        handler._restore_original_api_path(fake)
+        parsed = urlsplit(fake.path)
+        self.assertEqual(parsed.path, "/kezloapi/v1/knowledge/search")
+        self.assertEqual(parsed.query, "q=python")
+
+    def test_vercel_adapter_rejects_non_api_target(self):
+        fake = SimpleNamespace(path="/api?__kezlo_path=%2F..%2FREADME.md")
+        handler._restore_original_api_path(fake)
+        self.assertEqual(fake.path, "/__invalid_kezlo_route__")
+
+    def _dispatch_vercel_request(self, method, path, payload=None):
+        request_socket, client_socket = socket.socketpair()
+        client_socket.settimeout(3)
+        body = b"" if payload is None else json.dumps(payload).encode("utf-8")
+        headers = [f"{method} {path} HTTP/1.1", "Host: localhost", "Connection: keep-alive"]
+        if payload is not None:
+            headers.extend([
+                "Content-Type: application/json",
+                f"Content-Length: {len(body)}",
+            ])
+        client_socket.sendall(("\r\n".join(headers) + "\r\n\r\n").encode() + body)
+        try:
+            handler(request_socket, ("127.0.0.1", 12345), None)
+            response = b""
+            while b"\r\n\r\n" not in response:
+                response += client_socket.recv(65536)
+            head, response_body = response.split(b"\r\n\r\n", 1)
+            content_length = 0
+            for line in head.split(b"\r\n"):
+                if line.lower().startswith(b"content-length:"):
+                    content_length = int(line.split(b":", 1)[1].strip())
+            while len(response_body) < content_length:
+                response_body += client_socket.recv(65536)
+            return head, response_body[:content_length]
+        finally:
+            client_socket.close()
+            request_socket.close()
+
+    def test_vercel_function_serves_health_endpoint(self):
+        head, body = self._dispatch_vercel_request(
+            "GET", "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fhealth"
+        )
+        self.assertIn(b"200 OK", head)
+        self.assertEqual(json.loads(body)["status"], "ok")
+
+    def test_vercel_function_serves_local_code_generation_without_loaded_model(self):
+        head, body = self._dispatch_vercel_request(
+            "POST",
+            "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fcode",
+            {"prompt": "Write a Python binary search function for a sorted list", "stream": False},
+        )
+        payload = json.loads(body)
+        self.assertIn(b"200 OK", head)
+        self.assertEqual(payload["api"], "KezloAPI")
+        self.assertIn("binary_search", payload["choices"][0]["text"])
+
+    def test_vercel_function_serves_safe_task_planning(self):
+        head, body = self._dispatch_vercel_request(
+            "POST",
+            "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Ftools%2Fplan",
+            {"task": "Build and test a simple website"},
+        )
+        payload = json.loads(body)
+        self.assertIn(b"200 OK", head)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["title"], "Implementation plan")
+
+    def test_vercel_function_serves_static_debugging_but_disables_command_runner(self):
+        workspace_id = "6db81326-774e-4a75-9365-4ca579a7f1c0"
+        head, body = self._dispatch_vercel_request(
+            "POST",
+            "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Ftools%2Fdebug",
+            {"code": "def broken(:\n    pass\n", "language": "python", "workspace_id": workspace_id},
+        )
+        payload = json.loads(body)
+        self.assertIn(b"200 OK", head)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["diagnostics"][0]["severity"], "error")
+
+        status_head, status_body = self._dispatch_vercel_request(
+            "GET", "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Ftools%2Fstatus"
+        )
+        status_payload = json.loads(status_body)
+        self.assertIn(b"200 OK", status_head)
+        self.assertTrue(status_payload["serverless"])
+        self.assertFalse(status_payload["command_execution_enabled"])
+
+
+if __name__ == "__main__":
+    unittest.main()

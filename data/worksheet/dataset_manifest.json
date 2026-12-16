@@ -1,0 +1,17 @@
+{
+  "generated_locally": true,
+  "external_apis": false,
+  "seed": 73,
+  "router_rows": 12000,
+  "math_rows": 15000,
+  "math_ocr_rows": 33750,
+  "categories": [
+    "arithmetic",
+    "geometry",
+    "linear_equation",
+    "percentage",
+    "quadratic_equation",
+    "statistics"
+  ],
+  "notice": "Synthetic template examples support bootstrapping and regression checks; they are not human-graded worksheet images."
+}

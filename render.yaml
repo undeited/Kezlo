@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: kezlo
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements-local.txt
+    startCommand: python server.py --host 0.0.0.0 --port $PORT
+    healthCheckPath: /kezloapi/v1/health
+    envVars:
+      - key: KEZLO_DISABLE_MODEL_LOAD
+        value: "1"
+      - key: KEZLO_ENABLE_LOCAL_RUNNER
+        value: "0"

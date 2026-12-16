@@ -1,0 +1,1382 @@
+Knowledge source: systems/computer-architecture-operating-systems.md
+
+# Computer Architecture and Operating Systems
+
+## Computer architecture
+A CPU executes instructions using registers, arithmetic and logic units, control logic, caches, and memory interfaces. The instruction set architecture (ISA) defines the instructions and machine-visible behavior. A processor may execute instructions internally in pipelines or out of order while preserving required program-visible semantics.
+
+## Memory hierarchy
+Registers are fastest and smallest. CPU caches (often L1, L2, L3) reduce average access time. RAM holds active program data. SSDs and hard drives provide persistent storage but have higher latency. Locality matters: temporal locality means recently used data may be used again; spatial locality means nearby data may be used soon.
+
+## Operating system responsibilities
+An operating system manages processes, threads, virtual memory, files, devices, networking, permissions, and system calls. A process has an address space and resources; threads within a process share memory. Context switching lets the CPU move among runnable tasks.
+
+## Virtual memory
+Virtual memory gives processes a virtual address space that the operating system maps to physical memory. Page tables describe mappings. Memory protection separates processes and privilege levels. A page fault occurs when an access requires operating-system handling; it is not necessarily a program error.
+
+## Filesystems
+Filesystems organize persistent data into files and directories. They define naming, metadata, permissions, allocation, and recovery behavior. Applications should use documented APIs rather than assuming disk layout details.
+
+## Processes and signals
+A process may be started, monitored, signaled, and terminated. Exit codes communicate success or failure by convention. Child processes need careful lifecycle management so they do not become unreaped zombies on systems with that process model.
+
+## Resource management
+Close file descriptors and sockets, release locks, and handle partial reads/writes. Use scoped resource management such as context managers, RAII, or `defer` depending on the language.
+<|endoftext|>
+What is a neural network? A neural network is a machine learning model inspired by the human brain. It passes data through layers of interconnected nodes (weights) and adjusts those weights during training to recognize patterns and make predictions.
+<|endoftext|>
+Knowledge source: humanities/learning-critical-thinking.md
+
+# Learning Strategies and Critical Thinking
+
+## Active recall
+Close the source and retrieve ideas from memory. Self-testing reveals gaps more effectively than repeatedly rereading familiar material. Check answers afterward and correct misunderstandings.
+
+## Spaced practice
+Review material over increasing intervals rather than cramming it once. Mix older and newer topics so knowledge remains accessible. Short, regular practice usually supports long-term retention.
+
+## Interleaving
+Mix related problem types so learners practice identifying which method applies. It may feel harder than repeating one type, but it strengthens selection and transfer.
+
+## Elaboration
+Explain why a concept works, connect it to prior knowledge, and create your own example. Teaching a concept in plain language is a useful check of understanding.
+
+## Metacognition
+Plan what to learn, monitor comprehension, and evaluate which strategies worked. Use errors as evidence about which step or assumption needs attention.
+
+## Critical thinking
+Separate claims, evidence, assumptions, and conclusions. Ask what evidence would change your mind. Consider alternative explanations and the reliability of the source. Calibrate confidence to the quality of evidence.
+
+## Problem solving
+Represent the problem, identify constraints, break it into parts, attempt a strategy, check the result, and reflect on whether the method generalizes. For math, include units and verify by substitution or estimation.
+<|endoftext|>
+Knowledge source: systems/databases-sql.md
+
+# Databases and SQL
+
+## Relational model
+A relational database stores data in tables. Rows represent records and columns represent attributes. Primary keys uniquely identify rows. Foreign keys enforce relationships. Constraints such as `NOT NULL`, `UNIQUE`, `CHECK`, and foreign keys protect data integrity.
+
+## Basic SQL
+```sql
+SELECT department, COUNT(*) AS employee_count
+FROM employees
+WHERE active = TRUE
+GROUP BY department
+HAVING COUNT(*) >= 5
+ORDER BY employee_count DESC;
+```
+
+## Joins
+INNER JOIN returns matching rows. LEFT JOIN keeps every left-side row and fills unmatched right columns with NULL. RIGHT JOIN is the inverse; FULL OUTER JOIN keeps unmatched rows from both sides where supported. Join keys should represent the intended relationship and be indexed when useful.
+
+## Transactions and ACID
+Atomicity means all-or-nothing. Consistency means constraints remain satisfied. Isolation controls interference between concurrent transactions. Durability means committed changes survive failures according to the database's guarantees. Keep transactions short and use the appropriate isolation level.
+
+## Indexes
+Indexes speed selected reads but consume storage and add write overhead. A B-tree index supports equality, range, and ordered lookups. Composite indexes depend on column order. Use `EXPLAIN` or the database's query-plan tool rather than guessing. Avoid indexing every column.
+
+## Normalization
+Normalization reduces undesirable duplication and update anomalies. First normal form uses atomic values; higher forms address dependencies. Denormalization can improve reads in measured cases but requires a consistency strategy.
+
+## SQL injection prevention
+Use parameterized statements, never interpolate untrusted values into SQL syntax. Parameters represent values, not table or column identifiers. For dynamic identifiers, use a strict allowlist and appropriate identifier quoting.
+
+## SQLite example with Python
+```python
+import sqlite3
+
+with sqlite3.connect("app.db") as connection:
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL)"
+    )
+    connection.execute(
+        "INSERT INTO notes (title) VALUES (?)",
+        ("First note",),
+    )
+    rows = connection.execute(
+        "SELECT id, title FROM notes ORDER BY id DESC"
+    ).fetchall()
+```
+
+## NoSQL overview
+Document databases store flexible documents; key-value stores map keys to values; wide-column stores support large distributed datasets; graph databases model connected entities. Choose based on access patterns, consistency needs, query requirements, and operational capabilities—not popularity alone.
+<|endoftext|>
+Knowledge source: languages/ruby-php-shell.md
+
+# Ruby, PHP, and Shell Scripting
+
+## Ruby
+Ruby is a dynamic, object-oriented language with blocks, modules, mixins, and expressive collections. Use `Enumerable` for collection transformations, keep methods focused, and write tests with Minitest or RSpec. Bundler manages dependencies.
+```ruby
+def unique_names(names)
+  names.map(&:strip).reject(&:empty?).uniq
+end
+```
+
+## PHP
+PHP is widely used for server-side web development. Use modern PHP versions, Composer for dependency management, namespaces, type declarations, exceptions, and prepared database statements. Escape output for its HTML context. Use a framework when its conventions reduce maintenance work.
+```php
+<?php
+declare(strict_types=1);
+
+function greeting(string $name): string {
+    return 'Hello, ' . trim($name) . '!';
+}
+```
+
+## Shell scripting
+Shell scripts automate command-line workflows. Quote variables (`"$name"`), check command failures, use safe temporary directories, and avoid `eval`. In Bash, `set -euo pipefail` can help surface errors but has edge cases; understand its behavior in the script. Use `printf` instead of relying on ambiguous `echo` behavior.
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+input_file="${1:?Usage: script.sh INPUT_FILE}"
+if [[ ! -f "$input_file" ]]; then
+  printf 'File not found: %s\n' "$input_file" >&2
+  exit 1
+fi
+wc -l -- "$input_file"
+```
+
+## PowerShell
+PowerShell works with structured .NET objects through pipelines, not only text streams. Use named parameters, `-ErrorAction Stop` where terminating behavior is needed, and `try/catch/finally` for cleanup. Avoid constructing commands from untrusted input.
+
+## General advice
+Know the target shell and runtime version. Test on the operating systems you support. Handle paths with spaces, non-ASCII names, missing files, permissions, and command failures. Do not run destructive commands without checking the target path.
+<|endoftext|>
+Knowledge source: web/html-css-accessibility.md
+
+# HTML, CSS, Responsive Design, and Accessibility
+
+## Semantic HTML
+Use elements according to meaning: headings for hierarchy, `nav` for navigation, `main` for primary content, `button` for actions, `a` for navigation, `form` for input, and labels for form controls. A page should have a meaningful title, language, and logical heading structure.
+
+## Forms
+Associate every control with a label. Use suitable input types and browser validation where helpful. Explain errors in text and connect them to controls with `aria-describedby`. Preserve entered values after validation errors.
+
+## CSS fundamentals
+The cascade combines origin, importance, specificity, and source order. The box model includes content, padding, border, and margin. Use `box-sizing: border-box` consistently. Flexbox handles one-dimensional layout; Grid handles two-dimensional layout. Avoid fixed widths that break on smaller screens.
+
+## Responsive design
+Start with a layout that works at narrow widths, then add breakpoints when the content needs them. Use relative sizing, fluid typography, responsive images, and flexible grids. Test zoom, long text, keyboard navigation, and both portrait and landscape.
+
+## Accessibility
+Aim for WCAG-aligned contrast, keyboard access, visible focus, meaningful alternative text, reduced-motion support, semantic controls, and clear error messages. Do not use color alone to convey meaning. Use ARIA only when native HTML cannot express the needed semantics.
+
+## Example responsive layout
+```css
+* { box-sizing: border-box; }
+.page-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 1.5rem;
+}
+@media (max-width: 48rem) {
+  .page-grid { grid-template-columns: 1fr; }
+}
+```
+
+## Performance
+Optimize image dimensions and formats, lazy-load below-the-fold media, minimize render-blocking resources, avoid unnecessary JavaScript, and measure Core Web Vitals. Prefer stable layouts that avoid content shifts. Test on slower devices and networks.
+
+## Safe DOM updates
+Use `textContent`, `createElement`, and controlled attributes for untrusted data. Avoid building HTML strings from user content. If rich HTML is necessary, use a well-maintained sanitizer and a strict allowlist.
+<|endoftext|>
+Electricity is the flow of electric charge, typically carried by moving electrons in a conductor. Voltage measures electric potential difference, current measures charge flow rate, and resistance opposes that flow.
+<|endoftext|>
+Knowledge source: science/earth-space.md
+
+# Earth and Space Science
+
+## Earth's systems
+Earth includes interacting geosphere, hydrosphere, atmosphere, and biosphere systems. Energy from the Sun drives weather and much of the climate system; internal heat drives processes such as mantle convection and plate tectonics.
+
+## Plate tectonics
+Earth's lithosphere is divided into moving plates. At divergent boundaries plates move apart; at convergent boundaries they move together; at transform boundaries they slide past. These interactions create earthquakes, volcanoes, ocean basins, and mountains.
+
+## Weather and climate
+Weather describes short-term atmospheric conditions. Climate describes long-term patterns and distributions. Greenhouse gases absorb and emit infrared radiation, influencing Earth's energy balance. Climate trends are evaluated from long-term observations, not one day's weather.
+
+## Water cycle
+Water evaporates, condenses, precipitates, infiltrates, and runs off. Watersheds collect drainage toward common outlets. Groundwater occurs in pores and fractures; aquifers transmit usable quantities of water.
+
+## Astronomy
+Gravity governs orbital motion. Planets orbit stars; moons orbit planets. Stars produce energy through nuclear fusion. A light-year measures distance, not time. The observable universe is limited by the finite age of the universe and the speed of light.
+
+## Scientific uncertainty
+Geological and astronomical evidence often comes from indirect measurements. Use multiple lines of evidence, uncertainty ranges, and models whose assumptions are clearly stated.
+<|endoftext|>
+Custom source: README.md
+
+# Your private local reference files
+
+Add notes, documentation, examples, and source code that you own or are allowed to use here. Kezlo indexes supported text and code files locally. Avoid secrets, credentials, private keys, and personal records.
+
+For retrieval, restart Kezlo or call `POST /kezloapi/v1/knowledge/reindex`. To rebuild the model training corpus and train from random weights using your additions, run `python train_all.py --profile laptop`.
+<|endoftext|>
+Knowledge source: programming/performance-memory.md
+
+# Performance and Memory Optimization
+
+## Measure first
+Profile representative workloads before optimization. Distinguish CPU time, wall-clock latency, allocation rate, memory footprint, I/O wait, and network delay. A benchmark should use realistic inputs, repeat runs, and avoid measuring setup unintentionally.
+
+## Algorithmic improvements
+A better algorithm or data structure often matters more than micro-optimizations. Reduce unnecessary repeated work, avoid accidental quadratic loops, use indexes for lookup, and batch operations when appropriate.
+
+## Memory use
+Understand object lifetimes, copies, references, ownership, and garbage collection. Stream large files rather than loading everything at once. Release file handles and external resources. Watch for retaining references to objects that are no longer needed.
+
+## Caching
+Caching stores computed values to avoid repeated work. Define cache keys, expiration, invalidation, size limits, and consistency expectations. Beware stale data and unbounded caches. Cache only when the workload demonstrates a benefit.
+
+## Network and UI latency
+Use compression where useful, minimize round trips, parallelize independent I/O within rate and resource limits, and make long-running operations cancellable. For interfaces, show progress and avoid blocking the main thread.
+
+## Performance regression tests
+Track stable metrics, compare equivalent environments, and use thresholds that account for noise. Do not optimize to a synthetic benchmark that misrepresents actual usage.
+<|endoftext|>
+The solar system consists of the Sun and the objects bound to it by gravity, including eight planets: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, and Neptune.
+<|endoftext|>
+Write a Python unit test for a function that adds two numbers. ```python
+import unittest
+
+def add(a, b):
+    return a + b
+
+class TestAdd(unittest.TestCase):
+    def test_adds_integers(self):
+        self.assertEqual(add(2, 3), 5)
+
+if __name__ == '__main__':
+    unittest.main()
+```
+<|endoftext|>
+What can you help me with? I can explain science and history topics, help write and debug code, solve arithmetic and algebra problems, summarize text, and search the web for up-to-date facts.
+<|endoftext|>
+Knowledge source: programming/patterns-concurrency.md
+
+# Design Patterns and Concurrency
+
+## Patterns as tools
+Design patterns name recurring solutions, not mandatory templates. Use a pattern when it reduces complexity and communicates intent.
+
+## Common patterns
+- Strategy: swap one algorithm or behavior for another through a shared interface.
+- Factory: centralize creation when construction logic is complex or variable.
+- Observer: notify subscribers when state changes; manage subscriptions and cleanup.
+- Adapter: make one interface usable where another is expected.
+- Decorator: add behavior around an object without changing its core implementation.
+- Repository: isolate persistence operations from domain logic.
+- Dependency injection: supply dependencies from outside so implementations can be tested or replaced.
+
+## Concurrency concepts
+Concurrency means tasks can make progress during overlapping periods; parallelism means work executes simultaneously. Race conditions occur when outcomes depend on timing. Deadlocks occur when tasks wait indefinitely for resources held by one another. Starvation occurs when a task repeatedly fails to obtain needed resources.
+
+## Synchronization
+Mutexes protect critical sections. Read-write locks allow multiple readers but exclusive writers. Semaphores control access to a limited number of resources. Condition variables coordinate waiting for state changes. Message queues and actors reduce shared mutable state.
+
+## Async I/O
+An event loop schedules tasks while operations wait for I/O. Awaiting a task does not make CPU-heavy work non-blocking. Use a worker pool or process for CPU-bound jobs. Always manage task errors, timeouts, cancellation, and resource cleanup.
+
+## Thread-safe design
+Prefer immutable messages, ownership boundaries, and queues where possible. Keep lock scope small and define a consistent lock order. Do not call unknown callbacks while holding locks unless the contract makes it safe.
+<|endoftext|>
+Knowledge source: programming/software-architecture.md
+
+# Software Architecture and Design
+
+## Separation of concerns
+Keep user-interface code, domain rules, persistence, and transport concerns separate. Each module should have a clear responsibility and a small public interface. Dependency direction should point toward stable domain logic rather than toward frameworks or storage details.
+
+## Common architecture styles
+A layered application often separates presentation, application services, domain logic, and infrastructure. MVC separates model, view, and controller responsibilities. Hexagonal architecture places the domain at the center and interacts with outside systems through ports and adapters. Event-driven systems communicate through events and require careful handling of ordering, retries, and duplicates. Microservices can provide independent deployment and scaling, but add network, observability, and operational complexity.
+
+## Design principles
+- Prefer composition over deep inheritance hierarchies.
+- Keep modules cohesive and minimize coupling.
+- Depend on abstractions at boundaries.
+- Make invalid states difficult to represent.
+- Use dependency injection for replaceable infrastructure.
+- Keep public APIs stable and document contracts.
+- Use the simplest architecture that meets current needs.
+
+## SOLID overview
+Single Responsibility: a module has one reason to change. Open/Closed: extend behavior without repeatedly modifying stable code. Liskov Substitution: implementations preserve the contract of their base abstraction. Interface Segregation: clients should not depend on methods they do not use. Dependency Inversion: high-level policy should not depend directly on low-level details.
+
+## Configuration
+Keep environment-specific settings outside source code. Validate configuration at startup and fail with a clear message. Never commit passwords, tokens, private keys, or connection strings. Provide a safe example file with placeholders.
+
+## Logging and observability
+Use structured logs with timestamps, severity, and request or correlation identifiers. Avoid logging passwords, tokens, personal data, or full confidential payloads. Metrics describe rates and resource use; traces show how a request moves through components. Health checks should distinguish process health from dependency readiness.
+
+## API design
+Use stable resource names, consistent error structures, explicit validation, predictable pagination, and documented status codes. Version public contracts when breaking changes are needed. Make write operations idempotent where possible. Set request size and timeout limits.
+
+## Database transactions
+Use transactions for operations that must succeed or fail together. Keep transactions short, enforce constraints in the database, and choose isolation appropriate to the consistency requirement. Plan indexes around actual query patterns and verify with query plans.
+<|endoftext|>
+How does gravity work? Gravity is an invisible force that pulls objects with mass toward one another. The more massive an object is, the stronger its gravitational pull—which is why Earth keeps us on the ground and orbits the Sun.
+<|endoftext|>
+Knowledge source: humanities/ux-product-design.md
+
+# User Experience and Product Design
+
+## Understand the user problem
+Start by describing the user, context, goal, constraints, and current workaround. Do not assume that a requested feature is the real problem. Gather evidence through observation, interviews, support reports, and product data.
+
+## Interaction design
+Make the next action clear. Provide feedback after interactions. Prevent avoidable errors, allow recovery, and keep navigation consistent. Use progressive disclosure so advanced controls do not overwhelm the common path.
+
+## Visual hierarchy
+Typography, spacing, alignment, contrast, and grouping communicate importance. A design system defines reusable colors, typography, spacing, components, and interaction states. Consistency should improve clarity rather than make unrelated elements look identical.
+
+## Prototyping and testing
+Low-fidelity sketches test structure quickly; interactive prototypes test flows. Usability testing observes whether people can complete tasks and where they struggle. Avoid leading questions. Record task success, time, errors, and qualitative feedback.
+
+## Product metrics
+Define a user outcome before choosing a metric. Pair primary success metrics with guardrails such as reliability, accessibility, and unintended side effects. Segment results where populations differ. Correlation alone does not prove a feature caused a change.
+
+## Inclusive design
+Consider different abilities, devices, languages, literacy levels, connectivity, and cultural expectations. Provide keyboard support, readable contrast, text alternatives, captions, and flexible layouts.
+<|endoftext|>
+Knowledge source: web/react-node-frameworks.md
+
+# React, Node.js, and Web Application Frameworks
+
+## React concepts
+React builds interfaces from components. Props pass data into components; state stores information that changes. Render should be pure: it describes what the UI looks like for the current props and state. Use keys for stable list identity. Keep state as close as practical to the components that need it.
+
+## Effects
+Effects synchronize components with external systems such as subscriptions, timers, and browser APIs. Do not use effects for values that can be calculated during render. Include every reactive dependency. Clean up subscriptions and timers. Avoid stale closures by understanding dependency rules.
+
+## Forms and state
+Controlled inputs receive value and onChange; uncontrolled inputs keep their own DOM state. Validate user input at the boundary and show accessible errors. Keep server state distinct from local UI state when that improves clarity.
+
+## Node.js
+Node.js runs JavaScript on the server. It has asynchronous I/O, streams, buffers, events, and a package ecosystem. Avoid blocking the event loop with long synchronous operations. Use streams for large inputs and outputs. Handle process shutdown and unhandled errors deliberately.
+
+## Express-style backend flow
+A middleware pipeline can handle request parsing, authentication, validation, route logic, and error handling. Validate route parameters and body data. Centralize error responses. Set request size limits and timeouts. Do not assume a request body is trustworthy because it is JSON.
+
+## Framework selection
+Choose based on project constraints, ecosystem maturity, deployment requirements, accessibility, performance, maintainability, and team experience. Framework APIs change; check the official documentation for version-specific syntax rather than relying on memory alone.
+
+## Frontend quality
+Use semantic HTML, keyboard navigation, focus management for dialogs, responsive layouts, reduced-motion preferences, and clear loading/error/empty states. Measure performance before optimizing and avoid unnecessary dependencies.
+<|endoftext|>
+What is DNA? DNA (deoxyribonucleic acid) is the molecule inside living cells that stores genetic instructions for building, running, and reproducing an organism.
+<|endoftext|>
+Photosynthesis is the biochemical process by which green plants, algae, and certain bacteria convert light energy into chemical energy, transforming carbon dioxide and water into glucose and oxygen.
+<|endoftext|>
+Show a basic HTML page with a heading and button. ```html
+<!doctype html>
+<html lang='en'>
+<head>
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1'>
+  <title>Example page</title>
+</head>
+<body>
+  <h1>Hello!</h1>
+  <button type='button' id='helloButton'>Click me</button>
+  <script>
+    document.getElementById('helloButton').addEventListener('click', () => {
+      alert('Hello!');
+    });
+  </script>
+</body>
+</html>
+```
+<|endoftext|>
+Knowledge source: systems/networking.md
+
+# Computer Networking Fundamentals
+
+## Network layers
+The network stack separates responsibilities. IP addresses route packets between networks. TCP provides a reliable ordered byte stream; UDP sends datagrams without built-in delivery guarantees. DNS translates names to records. TLS provides encryption and server authentication for many application protocols. HTTP defines web request and response semantics.
+
+## Addresses and ports
+An IP address identifies a network interface or endpoint. A port identifies an application endpoint on a host. IPv4 uses 32-bit addresses; IPv6 uses 128-bit addresses. Loopback addresses refer to the local machine. Private address ranges are not globally routed.
+
+## DNS
+DNS maps names to records such as A, AAAA, CNAME, MX, TXT, and NS. Results may be cached according to TTL. DNS failures can be caused by incorrect records, resolver issues, caching, or network problems.
+
+## TCP connection lifecycle
+TCP establishes a connection with a handshake, transfers ordered data, and closes the connection. Flow control prevents overwhelming a receiver; congestion control responds to network conditions. Applications still need timeouts and retry logic.
+
+## TLS and HTTPS
+TLS negotiates cryptographic algorithms, authenticates the server certificate, and establishes session keys. Certificate validation matters. Do not disable certificate checks to work around deployment errors.
+
+## Troubleshooting
+Check name resolution, reachability, routing, firewall policy, port listeners, TLS certificate validity, request headers, and server logs. Use tools such as `ping`, `traceroute`, `nslookup` or `dig`, and `curl` in environments where they are available.
+<|endoftext|>
+HTTP and HTTPS are application-layer protocols used to transfer hypertext documents across the World Wide Web, with HTTPS encrypting traffic using TLS.
+<|endoftext|>
+Write a Python function that checks whether a number is even. ```python
+def is_even(number: int) -> bool:
+    return number % 2 == 0
+```
+The modulo operator returns the remainder after division by 2. An even integer has remainder 0.
+<|endoftext|>
+The periodic table organizes chemical elements by increasing atomic number, grouping elements with similar electron configurations and chemical properties into columns.
+<|endoftext|>
+Knowledge source: humanities/economics-basics.md
+
+# Economics Basics
+
+## Scarcity and opportunity cost
+Resources are limited while wants may exceed available resources. Opportunity cost is the value of the next-best alternative given up when making a choice. A rational decision compares marginal benefit with marginal cost.
+
+## Supply and demand
+Demand describes how much buyers are willing and able to purchase at different prices; supply describes how much sellers are willing and able to offer. In a simplified competitive market, price tends toward a level where quantity supplied equals quantity demanded. Shifts in supply or demand can change equilibrium price and quantity.
+
+## Incentives and trade-offs
+Incentives influence choices. Taxes, subsidies, rules, prices, and information can change behavior. Policies can have intended and unintended effects; analyze who gains, who pays, and how incentives change.
+
+## Macroeconomic indicators
+Gross domestic product measures the market value of final goods and services produced in an economy over a period. Inflation measures a general rise in prices. Unemployment measures people without jobs who are seeking and available for work under a defined survey method. Interest rates affect borrowing, saving, and investment.
+
+## Comparative advantage
+A person or country has comparative advantage in an activity when its opportunity cost is lower. Specialization and trade can create gains even when one party is more productive in every activity, though distributional effects differ.
+
+## Financial literacy
+A budget compares income and expenses. Compound interest means interest can accrue on previous interest as well as principal. Loan costs depend on rate, fees, term, and repayment schedule. Evaluate risk, liquidity, diversification, and time horizon when comparing financial products.
+<|endoftext|>
+Knowledge source: programming/testing-debugging.md
+
+# Software Testing and Debugging
+
+## Testing levels
+Unit tests isolate a function or small component. Integration tests check that components work together. End-to-end tests exercise a user workflow through the application. Regression tests preserve behavior that previously broke. Property-based tests generate many inputs and verify general properties. Performance tests measure latency, throughput, memory, and scalability.
+
+## Arrange, Act, Assert
+A clear unit test has three stages: arrange valid inputs and dependencies, act by calling the function, and assert the expected result. Include ordinary cases, empty values, boundaries, duplicates, invalid input, and failure paths. Tests should be deterministic and independent.
+
+## Python unittest example
+```python
+import unittest
+
+
+def divide(a: float, b: float) -> float:
+    if b == 0:
+        raise ZeroDivisionError("b must not be zero")
+    return a / b
+
+
+class DivideTests(unittest.TestCase):
+    def test_divides_numbers(self):
+        self.assertEqual(divide(8, 2), 4)
+
+    def test_rejects_zero_denominator(self):
+        with self.assertRaises(ZeroDivisionError):
+            divide(8, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
+
+## Debugging method
+1. Reproduce the problem reliably.
+2. Read the complete error and stack trace; find the first relevant application frame.
+3. Reduce the case to the smallest failing example.
+4. Inspect assumptions, types, values, control flow, and recent changes.
+5. Form one hypothesis and test it with a focused observation.
+6. Fix the underlying cause, not only the visible symptom.
+7. Add a regression test and run the relevant suite.
+
+## Useful Python tools
+`pdb` and `breakpoint()` provide interactive debugging. `logging` records structured events. `unittest` and `pytest` run tests. `coverage` measures which lines tests exercise. `ruff` checks common style and errors. `mypy` or `pyright` can check type annotations.
+
+## JavaScript tools
+Use browser developer tools for breakpoints, network requests, console output, memory inspection, and performance traces. Node.js includes a debugger. Keep source maps available in development builds.
+
+## Test doubles
+A stub returns controlled values. A mock verifies interactions. A fake provides a lightweight working implementation. Use test doubles only around external boundaries such as clocks, file systems, databases, and network clients; do not mock every internal function.
+
+## Reliability principles
+Avoid tests that depend on the current time, public network services, random order, or shared mutable fixtures unless controlled. Use temporary directories and isolated databases. Clean up resources in `finally` blocks or context managers. A passing test suite raises confidence but does not prove the absence of defects.
+<|endoftext|>
+Knowledge source: science/math-foundations.md
+
+# Mathematics Foundations
+
+## Arithmetic and number sense
+Understand place value, integer signs, fractions, decimals, percentages, ratios, and unit conversions. Keep units attached to quantities. Estimate before calculating to catch unreasonable answers.
+
+## Algebra
+An equation states that two expressions are equal. Solve by applying the same valid operation to both sides. Combine like terms, distribute multiplication, factor when useful, and check solutions in the original equation. A linear equation has a constant rate of change. A quadratic equation has degree two and can be solved by factoring, completing the square, or the quadratic formula.
+
+## Functions and graphs
+A function maps each input to exactly one output. The domain is the allowed input set and the range is the set of outputs. Slope measures change in y divided by change in x. A linear function has form `y = mx + b`. A parabola is a graph of a quadratic function.
+
+## Geometry
+Perimeter measures boundary length; area measures surface size; volume measures three-dimensional space. Common formulas: rectangle area `A = lw`; triangle area `A = bh/2`; circle area `A = πr²`; circumference `C = 2πr`; rectangular prism volume `V = lwh`.
+
+## Statistics
+Mean is the arithmetic average; median is the middle sorted value; mode is the most frequent value. Range is maximum minus minimum. Standard deviation describes spread around the mean. Correlation measures association, not causation. Sampling method and sample size affect conclusions.
+
+## Probability
+Probability ranges from 0 to 1. For equally likely outcomes, probability is favorable outcomes divided by total outcomes. Independent events satisfy `P(A and B) = P(A)P(B)`. Conditional probability asks for the chance of an event given that another event occurred.
+
+## Calculus overview
+A derivative measures an instantaneous rate of change or local slope. An integral accumulates quantities and can represent area under a curve. The fundamental theorem of calculus connects differentiation and integration. Use units and domain restrictions when interpreting results.
+
+## Scientific reasoning
+State assumptions, define variables, show units, preserve significant figures, and check whether a result makes sense. A model is useful within its assumptions, not a guarantee that every real-world detail has been captured.
+<|endoftext|>
+Knowledge source: programming/compilers-interpreters.md
+
+# Compilers, Interpreters, and Programming Language Tools
+
+## Compilation pipeline
+A compiler commonly performs lexical analysis (characters to tokens), parsing (tokens to syntax structure), semantic analysis (types and name resolution), intermediate representation construction, optimization, and code generation. Real systems may combine or reorder phases.
+
+## Lexing and parsing
+A lexer recognizes tokens such as identifiers, numbers, operators, and keywords. A parser checks whether tokens follow a grammar and builds an abstract syntax tree (AST). Syntax errors are different from semantic errors such as using an undefined name or incompatible type.
+
+## Interpreters
+An interpreter evaluates program instructions directly or through an intermediate representation. Some runtimes use bytecode interpreters and just-in-time compilation. Interpreted and compiled are not mutually exclusive implementation categories.
+
+## Static and dynamic typing
+Static type checking occurs before execution in languages such as Rust or TypeScript's compile-time checker. Dynamic typing checks operations at runtime in languages such as Python and JavaScript. Both approaches can support reliable software; runtime validation remains important at external input boundaries.
+
+## Build systems
+Build systems determine dependencies and the steps needed to produce artifacts. Incremental builds avoid repeating work when inputs have not changed. Reproducible builds aim to produce the same output from the same declared inputs and environment.
+
+## Diagnostics
+Compiler warnings often reveal suspicious conversions, unused values, unreachable branches, or likely bugs. Enable useful warnings and treat warnings seriously. Format code consistently and keep build/test commands documented.
+<|endoftext|>
+What is the difference between RAM and storage? RAM is fast, temporary memory that holds active programs and data while your computer is running, clearing when powered off. Storage (like an SSD) keeps your files and operating system saved permanently.
+<|endoftext|>
+Knowledge source: programming/algorithms-data-structures.md
+
+# Algorithms and Data Structures
+
+## Complexity notation
+Big-O describes an upper growth rate as input size n increases. O(1) is constant, O(log n) is logarithmic, O(n) is linear, O(n log n) is common for efficient comparison sorting, O(n²) is quadratic, and O(2ⁿ) is exponential. Big-O normally ignores constant factors and lower-order terms. Analyze time and extra space separately.
+
+## Core structures
+- Array/list: indexed sequence; typical indexed read O(1), middle insertion/removal O(n).
+- Linked list: nodes connected by references; insertion at a known node can be O(1), but searching is O(n).
+- Stack: last-in, first-out; useful for parsing, undo, and depth-first search.
+- Queue: first-in, first-out; useful for scheduling and breadth-first search.
+- Hash map/dictionary: key-value lookup average O(1), worst-case behavior depends on collisions and implementation.
+- Set: unique values with efficient membership checks.
+- Heap/priority queue: repeatedly obtains minimum or maximum in O(log n) insertion/removal.
+- Tree: hierarchical data; balanced search trees support O(log n) search/insert/delete.
+- Graph: vertices and edges; model routes, dependencies, networks, and relationships.
+
+## Searching
+Linear search checks items one by one and takes O(n). Binary search takes O(log n) but requires sorted data and a correctly maintained search interval. A common binary-search loop uses `low`, `high`, and `mid = low + (high - low) // 2` to avoid overflow in fixed-width integer languages.
+
+## Sorting
+Merge sort is stable, O(n log n) time, and normally O(n) extra space. Quicksort is typically O(n log n), but worst-case O(n²) without good pivot handling. Heapsort is O(n log n) and in-place but not stable. In real applications, use the language's standard sort unless a special constraint requires a custom algorithm.
+
+## Graph algorithms
+Breadth-first search finds shortest paths in an unweighted graph. Depth-first search explores deeply and is useful for connected components, cycle detection, and topological tasks. Dijkstra's algorithm finds non-negative weighted shortest paths. Bellman-Ford supports negative edges but detects reachable negative cycles. Topological sorting orders a directed acyclic graph.
+
+## Dynamic programming
+Dynamic programming stores solutions to overlapping subproblems. Define a state, recurrence, base cases, and evaluation order. Choose memoization (top-down) or tabulation (bottom-up). Confirm that the state contains enough information and that every transition reduces to solved states.
+
+## Example: binary search in Python
+```python
+from collections.abc import Sequence
+
+def binary_search(values: Sequence[int], target: int) -> int:
+    """Return an index containing target, or -1 when it is absent.
+
+    values must be sorted in ascending order.
+    """
+    low, high = 0, len(values) - 1
+    while low <= high:
+        middle = low + (high - low) // 2
+        if values[middle] == target:
+            return middle
+        if values[middle] < target:
+            low = middle + 1
+        else:
+            high = middle - 1
+    return -1
+```
+
+## Choosing a structure
+Choose based on operations that matter. Need ordered access? Use a list or array. Need unique values? Use a set. Need fast lookup by key? Use a map. Need repeatedly process oldest work? Use a queue. Need repeatedly select highest priority? Use a heap. Need relationships and paths? Use a graph. Measure performance on representative data.
+<|endoftext|>
+Atoms consist of a dense central nucleus containing positively charged protons and neutral neutrons, surrounded by a cloud of negatively charged electrons.
+<|endoftext|>
+Write a short haiku about morning. Morning dew glistens,
+Golden sunlight wakes the trees,
+A fresh day begins.
+<|endoftext|>
+DNA, or deoxyribonucleic acid, is a double-helix molecule that carries the genetic instructions used in the growth, development, functioning, and reproduction of all known living organisms.
+<|endoftext|>
+Cellular respiration breaks down glucose in the presence of oxygen to produce adenosine triphosphate (ATP), the primary energy currency of living cells.
+<|endoftext|>
+Knowledge source: programming/game-development.md
+
+# Game Development Fundamentals
+
+## Game loop
+A game loop processes input, updates simulation state, and renders a frame. Keep simulation logic separate from rendering. Use a fixed or carefully managed timestep for physics so behavior does not depend unpredictably on frame rate.
+
+## Coordinate systems
+A 2D scene often uses x/y coordinates; a 3D scene uses x/y/z. Understand local, parent, world, camera, and screen coordinate spaces. Transformations include translation, rotation, and scale. Coordinate conventions differ across engines.
+
+## Game objects and components
+Entities represent objects in the world. Components hold capabilities or data, such as transform, renderer, physics body, or audio source. An entity-component-system architecture separates identity, data, and behavior and can support large simulations.
+
+## Physics and collision
+Collision detection determines whether shapes overlap; collision response changes velocities or positions according to physical rules. Use appropriate collision layers and broad-phase filtering to avoid testing every pair. Built-in physics engines handle many difficult numerical details.
+
+## Assets and performance
+Use appropriate texture sizes, compression, level of detail, batching, and asset streaming. Profile CPU, GPU, memory, and frame-time spikes. Avoid loading large assets synchronously during gameplay.
+
+## Game design
+Define the core loop, player goals, feedback, challenge curve, and accessibility options. Playtest with people representative of the intended audience. Distinguish bugs from design problems and measure whether a change improves the experience.
+
+## Save data
+Version save formats and validate loaded data. Use atomic file replacement or transactions to reduce corruption risk. Handle missing or outdated saves gracefully.
+<|endoftext|>
+Knowledge source: humanities/history-civics.md
+
+# History and Civics Study Guide
+
+## Historical reasoning
+History studies change and continuity over time using evidence. Distinguish primary sources created during the period from secondary sources written later. Evaluate authorship, audience, purpose, context, bias, and corroboration. A source can be useful even when it is biased, provided its limitations are understood.
+
+## Chronology and causation
+Chronology orders events in time. Historical causation is usually multi-factor: political, economic, technological, environmental, and cultural conditions interact. Correlation in time does not by itself prove causation. Separate immediate triggers from long-term causes and consequences.
+
+## Government concepts
+A constitution establishes basic rules and institutions. Separation of powers divides governmental authority among branches. Checks and balances let branches constrain one another. Federalism divides authority between national and regional governments. Rights and responsibilities depend on the applicable constitutional and legal framework.
+
+## Democratic processes
+Elections, representation, public debate, courts, legislation, and civic participation are common features of democratic systems. Institutional design varies by country. Evaluate political claims against primary documents, official records, and reputable independent sources.
+
+## Economics in history
+Trade, labor, resources, technology, institutions, and monetary systems shape economic life. Industrialization changes production and urbanization. Economic indicators describe parts of a system and should be interpreted with context.
+
+## Writing a historical argument
+Make a focused claim, provide specific evidence, explain how evidence supports the claim, consider context and counterevidence, and cite sources consistently. Avoid unsupported generalizations and present-day assumptions about past societies.
+<|endoftext|>
+Knowledge source: programming/regular-expressions-formats.md
+
+# Regular Expressions, Data Formats, and Serialization
+
+## Regular expressions
+A regular expression describes a text pattern. Common syntax includes literals, character classes (`[0-9]`), repetitions (`*`, `+`, `?`, `{m,n}`), grouping, alternation (`|`), anchors (`^`, `$`), and captures. Prefer named captures for complex patterns. Test empty input, Unicode, newlines, and long strings. Avoid catastrophic backtracking on untrusted input.
+
+## JSON
+JSON represents objects, arrays, strings, numbers, booleans, and null. It has no comments, functions, dates, or undefined. Parse and serialize using standard library functions. Validate the structure after parsing and define how unknown fields are handled.
+
+## YAML and TOML
+YAML supports human-friendly configuration but has complex parsing rules; use safe loading modes and avoid unsafe object construction. TOML is commonly used for configuration with an explicit typed structure. Keep configuration simple and document defaults.
+
+## CSV
+CSV is a delimited tabular text format. Use a CSV library rather than splitting lines manually because fields may contain commas, quotes, and newlines. Define encoding, delimiter, header, and null conventions.
+
+## Serialization design
+Serialization is a data contract. Include schema versioning when persisted formats may evolve. Handle unknown fields and migrations deliberately. Never deserialize untrusted data using unsafe executable object formats.
+<|endoftext|>
+Knowledge source: humanities/research-literacy.md
+
+# Research Literacy and Evaluating Information
+
+## Source evaluation
+Identify who created a source, what expertise or evidence supports it, when it was published or updated, why it was created, and what claims it actually supports. Primary sources can provide direct evidence but may still be incomplete or biased. Secondary sources synthesize other evidence and should be evaluated for methods and sourcing.
+
+## Corroboration
+Compare independent sources. Multiple pages repeating the same original claim are not necessarily independent confirmation. Trace important claims to original data, documents, or research where possible.
+
+## Data and graphs
+Read titles, axes, scales, units, sample sizes, dates, and definitions. Check whether the baseline is truncated, categories are omitted, or absolute and relative values are mixed. A graph can be technically accurate but still create a misleading impression.
+
+## Scientific studies
+Look for study design, sample selection, measurement quality, control of confounders, statistical uncertainty, preregistration where relevant, and whether other researchers replicated the result. One study rarely settles a broad question.
+
+## Communicating uncertainty
+Separate observed facts, estimates, interpretations, and speculation. Use calibrated wording such as likely, possible, or uncertain only when it matches the evidence. Do not invent citations or precise numbers.
+<|endoftext|>
+Plate tectonics is the scientific theory explaining how Earth's lithosphere is divided into large rigid plates that move slowly over the asthenosphere, driving earthquakes, volcanic activity, and mountain formation.
+<|endoftext|>
+The human brain contains roughly 86 billion neurons connected by trillions of synapses. Neural signals travel via electrical action potentials and chemical neurotransmitters.
+<|endoftext|>
+Explain photosynthesis simply. Photosynthesis is how plants make their own food. Using sunlight, water from their roots, and carbon dioxide from the air, plants produce sugar (glucose) for energy and release oxygen.
+<|endoftext|>
+Explain how to handle errors in a Python function. Use `try` and `except` around the operation that may fail, catch the specific exception you expect, and either recover or raise a clearer error. Avoid hiding every error with a bare `except`. For example:
+
+```python
+def read_number(value: str) -> int:
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValueError('value must contain a whole number') from exc
+```
+<|endoftext|>
+Algorithms are step-by-step procedures for solving computational problems. Big-O notation describes how an algorithm's runtime or memory usage scales as the input size grows.
+<|endoftext|>
+Knowledge source: systems/git-cli-linux.md
+
+# Git, Command Line, and Linux Basics
+
+## Git concepts
+A repository stores project history. The working tree contains current files, the index (staging area) selects the next commit, and commits form a history graph. A branch is a movable reference to a commit. A remote is another repository location.
+
+## Everyday Git workflow
+```bash
+git status
+git switch -c feature/add-search
+# edit files
+git add path/to/changed-file
+git commit -m "Add search feature"
+git log --oneline --decorate -10
+```
+
+Use `git diff` before staging and `git diff --staged` before committing. Use `.gitignore` for generated files, secrets, caches, and local environments. Never commit `.env` or private credentials.
+
+## Merge and rebase
+Merge combines histories and can preserve branch structure. Rebase replays commits onto a new base and rewrites commit identifiers. Avoid rebasing commits that other people have already based work on unless the team explicitly coordinates it.
+
+## Shell basics
+The shell executes commands and connects them through pipes and redirection. Quote paths containing spaces. Prefer explicit paths for destructive operations. Use `&&` to run a second command only after success and inspect output before using recursive deletion or overwriting files.
+
+## Common commands
+- `pwd`: show current directory.
+- `ls -la`: list files, including hidden files.
+- `cd path`: change directory.
+- `mkdir -p path`: create a directory tree.
+- `cp source destination`: copy.
+- `mv source destination`: move or rename.
+- `grep -R pattern path`: search text recursively.
+- `find path -type f`: find files.
+- `cat file`: print a file.
+- `less file`: page through a file.
+- `curl -I URL`: inspect HTTP headers; only access destinations you are authorized to use.
+
+## Linux process and permissions
+Processes have IDs and users. `ps` lists processes; `top` or `htop` shows activity. File permissions control read, write, and execute access for owner, group, and others. Use the least permission required; avoid running every command as root.
+
+## Environment and reproducibility
+Use virtual environments for Python, lock dependencies where appropriate, and document setup commands. Keep runtime data and secrets outside source control. A README should explain prerequisites, install, test, run, configuration, and troubleshooting.
+<|endoftext|>
+Knowledge source: humanities/geography-environment.md
+
+# Geography and Environmental Systems
+
+## Physical geography
+Latitude and longitude locate positions on Earth. Maps use projections that distort some properties because a sphere is represented on a plane. Scale expresses the relationship between map distance and ground distance. Always inspect the legend, scale, projection, and date of a map.
+
+## Human geography
+Population distribution, migration, urbanization, culture, resources, and economic activity shape places. Patterns often reflect historical, political, environmental, and economic influences. Avoid treating a region as culturally or economically uniform.
+
+## Climate and ecosystems
+Climate zones reflect patterns in temperature and precipitation. Ecosystems connect organisms with soil, water, air, and energy flows. Biodiversity contributes to ecosystem resilience and services. Habitat loss, pollution, invasive species, and climate change can alter ecosystems.
+
+## Natural hazards
+Hazard describes a potentially damaging event; risk also depends on exposure and vulnerability. Preparedness, resilient infrastructure, warning systems, land-use planning, and effective communication can reduce harm.
+
+## Sustainability
+Sustainability considers environmental limits, economic needs, and social outcomes over time. Life-cycle analysis examines impacts from resource extraction through manufacturing, use, and disposal. Trade-offs should be stated rather than hidden.
+<|endoftext|>
+Write a Python function to reverse a string. Here is a clean Python function to reverse a string:
+
+```python
+def reverse_string(text: str) -> str:
+    return text[::-1]
+```
+<|endoftext|>
+Who are you? I am Kezlo, an AI assistant built to help answer questions, explain concepts, solve math problems, and assist with writing or coding.
+<|endoftext|>
+A neural network learns patterns from data by adjusting numerical weights through gradient descent and backpropagation to minimize a loss function.
+<|endoftext|>
+Knowledge source: science/physics.md
+
+# Physics Foundations
+
+## Motion
+Position describes location. Displacement is change in position. Velocity is displacement per time; acceleration is change in velocity per time. For constant acceleration: `v = u + at`, `s = ut + 1/2 at²`, and `v² = u² + 2as`, with consistent units and a chosen positive direction.
+
+## Forces and Newton's laws
+Newton's first law describes inertia. The second law states net force equals mass times acceleration, `F = ma`. The third law states interaction forces are equal in magnitude and opposite in direction, acting on different objects. Draw a free-body diagram before solving force problems.
+
+## Energy and momentum
+Kinetic energy is `1/2 mv²`; gravitational potential energy near Earth's surface is approximately `mgh`. Work is force applied through displacement along the force direction. Energy changes form but is conserved in a closed system. Momentum is `mv`; total momentum is conserved in an isolated system.
+
+## Waves
+Wave speed equals frequency times wavelength, `v = fλ`. Frequency is cycles per second and wavelength is distance between matching points. Sound requires a medium; electromagnetic waves can travel through vacuum.
+
+## Electricity
+Current is charge flow per time. Voltage is electric potential difference. Resistance opposes current. Ohm's law is `V = IR` for ohmic components under applicable conditions. Electric power is `P = VI`.
+
+## Thermal physics
+Temperature relates to average microscopic kinetic energy; heat is energy transferred due to temperature difference. Specific heat capacity describes energy required per mass per degree temperature change. Phase changes involve latent heat.
+
+## Scientific practice
+Draw diagrams, choose coordinates, state assumptions, track units, and check limiting cases. Do not confuse a scalar (magnitude only) with a vector (magnitude and direction).
+<|endoftext|>
+Gravity is the fundamental force of attraction between all objects with mass or energy. On Earth, gravity gives weight to physical objects and keeps the Moon in orbit around the planet.
+<|endoftext|>
+Knowledge source: systems/devops-cloud.md
+
+# DevOps, Deployment, and Cloud Fundamentals
+
+## Build and deployment pipeline
+A typical pipeline checks out source, installs locked dependencies, runs formatting and static analysis, executes tests, builds an artifact, scans it, and deploys it to a controlled environment. Promote the same artifact between environments where possible.
+
+## Containers
+A container packages an application and its dependencies into an isolated process environment. Images are built from layered instructions. Keep images small, use non-root users, avoid baking secrets into layers, pin base images, and use health checks. Containers are not a complete security boundary by themselves.
+
+## Environment configuration
+Separate development, test, and production configuration. Supply secrets at runtime. Validate required settings during startup. Never commit live credentials to source control or include them in downloadable project archives.
+
+## Reliability
+Use health and readiness checks, graceful shutdown, resource limits, backups, restore tests, logs, metrics, and alerts. Define recovery objectives. A backup is not proven until a restore has been tested.
+
+## Scaling
+Vertical scaling increases resources on one machine. Horizontal scaling adds instances. Stateless services are easier to scale horizontally. Shared state should be externalized carefully. Caches improve latency but add invalidation and consistency concerns.
+
+## Networking
+Understand DNS, TCP, TLS, HTTP, ports, firewalls, reverse proxies, load balancers, and private networks. Restrict inbound and outbound access to what the application needs.
+
+## Deployment safety
+Use health checks and rollback plans. Apply database migrations in a backward-compatible sequence when possible. Roll out gradually for high-impact changes. Monitor error rates, latency, and resource use after deployment.
+
+## Automation
+Use scripts to make repeatable operations explicit. Scripts should validate inputs, fail on errors, avoid leaking secrets, and be safe to rerun where possible. Document destructive actions and require explicit confirmation for irreversible operations.
+<|endoftext|>
+What is the difference between HTTP and HTTPS? HTTP transfers web data in plain text, whereas HTTPS encrypts the connection using TLS/SSL so third parties cannot read or tamper with the data in transit.
+<|endoftext|>
+Knowledge source: programming/mobile-cross-platform.md
+
+# Mobile and Cross-Platform App Development
+
+## Platform constraints
+Mobile apps operate under battery, memory, network, screen-size, background-execution, and permission constraints. Apps should remain usable when connectivity is absent or unreliable. Do not assume a process will remain alive indefinitely in the background.
+
+## User interface
+Use platform navigation, safe areas, accessibility labels, scalable text, dynamic layouts, and platform conventions. Keep touch targets comfortable and provide feedback for long-running work. Respect system dark mode and reduced-motion settings.
+
+## Application state
+Separate view state, domain state, and persisted state. Make loading, empty, error, and offline states explicit. Save important progress at appropriate lifecycle points rather than relying only on an in-memory view.
+
+## Permissions and privacy
+Ask for permissions only when a feature needs them and explain why. Provide a useful experience when users decline. Store credentials in the platform's secure storage facility. Minimize collection and retention of personal data.
+
+## Networking
+Use asynchronous networking with timeouts and cancellation. Validate server responses. Retry transient failures carefully and do not retry non-idempotent writes blindly. Consider caching and synchronization conflicts for offline-first applications.
+
+## Testing
+Test different screen sizes, OS versions, accessibility settings, permission states, network conditions, and lifecycle interruptions. Use simulators or emulators for broad checks and real devices for hardware-sensitive behavior.
+<|endoftext|>
+Why is the sky blue? Sunlight contains all colors of the visible spectrum. When it hits Earth's atmosphere, gas molecules scatter shorter blue wavelengths much more strongly than longer red wavelengths, making the sky appear blue.
+<|endoftext|>
+What is an API? An API (Application Programming Interface) is a set of rules and endpoints that lets two software applications communicate and exchange data reliably.
+<|endoftext|>
+Knowledge source: humanities/writing-communication.md
+
+# Writing and Communication
+
+## Planning
+Identify audience, purpose, format, and central point. Brainstorm ideas, group related points, and create an outline. A strong thesis makes a clear, arguable claim that the rest of the writing supports.
+
+## Paragraph structure
+A focused paragraph normally has a controlling idea, supporting evidence or examples, explanation, and a transition where useful. Each sentence should contribute to the paragraph's purpose.
+
+## Evidence and citation
+Use reliable sources appropriate to the topic. Distinguish quotation, paraphrase, and summary. Cite ideas and facts that came from sources, not only exact quotations. Never invent page numbers, quotations, or bibliographic details. Follow the assigned citation style.
+
+## Revision
+Revise for reasoning and organization before proofreading sentence-level details. Check whether the thesis is specific, each paragraph supports it, transitions show relationships, evidence is explained, and counterarguments are treated fairly. Then edit grammar, spelling, punctuation, and formatting.
+
+## Clear technical writing
+Prefer familiar words, active voice, descriptive headings, meaningful examples, and short paragraphs. Define necessary jargon. Put steps in the order the reader should perform them. State limitations and assumptions explicitly.
+
+## Email and professional communication
+Use a meaningful subject, a suitable greeting, a concise explanation, a clear request or next step, and a polite closing. Match tone to the relationship and context. Do not include confidential data unless the channel is appropriate.
+
+## Argument quality
+A sound argument has relevant evidence and valid reasoning. Watch for overgeneralization, false dilemmas, ad hominem attacks, circular reasoning, cherry-picking, and confusing correlation with causation.
+<|endoftext|>
+Knowledge source: programming/data-science-machine-learning.md
+
+# Data Science and Machine Learning
+
+## Data workflow
+A disciplined workflow defines the question, identifies data provenance, checks permissions, explores data quality, cleans records, selects features, builds a baseline, validates results, communicates uncertainty, and monitors behavior after deployment.
+
+## Data quality
+Check missing values, duplicates, invalid ranges, inconsistent categories, time zones, outliers, label errors, sampling bias, and changes in data definitions. Preserve raw data where appropriate and document every transformation.
+
+## Statistics
+A population is the full group of interest; a sample is the observed subset. Descriptive statistics summarize data. Inferential statistics estimate population properties under assumptions. Confidence intervals communicate uncertainty. A p-value is not the probability that a hypothesis is true.
+
+## Machine learning types
+Supervised learning uses labeled examples. Unsupervised learning finds structure without target labels. Reinforcement learning learns behavior from interaction and reward signals. Classification predicts categories; regression predicts numeric values; clustering groups examples.
+
+## Training and evaluation
+Split data into training, validation, and test sets according to the problem and time structure. Avoid leakage: information unavailable at prediction time must not enter training features. Select metrics appropriate to the task. Accuracy can mislead on imbalanced datasets; consider precision, recall, F1, ROC-AUC, or PR-AUC where appropriate.
+
+## Neural networks
+A neural network applies learned transformations to input data. Training minimizes a loss using gradient-based optimization and backpropagation. Learning rate, batch size, model capacity, initialization, regularization, and data quality influence results. Monitor both training and validation metrics for overfitting.
+
+## Transformers
+Transformers use attention to combine information across token positions. Embeddings represent tokens as vectors; positional information helps the model represent order. Attention computes query-key similarity and uses it to combine value vectors. Large language models predict tokens autoregressively during generation.
+
+## Retrieval-augmented generation
+RAG retrieves relevant documents and supplies them as context to a language model. It can improve grounding and provide traceable source references, but cannot guarantee correctness. Retrieval quality depends on document quality, chunking, indexing, query formulation, and ranking. The model may ignore or misinterpret context.
+
+## Responsible use
+Check privacy, consent, bias, security, robustness, and impact. Do not use model confidence as proof of correctness. Keep humans involved in consequential decisions and document limitations.
+<|endoftext|>
+Knowledge source: science/biology-chemistry.md
+
+# Biology and Chemistry Foundations
+
+## Cells and life
+Cells are the basic units of life. Prokaryotic cells lack a membrane-bound nucleus; eukaryotic cells have one. The cell membrane regulates exchange. DNA stores genetic information, RNA participates in gene expression, and proteins perform many structural and functional roles.
+
+## Genetics
+Genes are DNA sequences associated with functional products. Alleles are variants of a gene. Meiosis produces gametes and contributes to genetic variation. Inheritance patterns depend on allele relationships and many traits involve multiple genes and environmental influences.
+
+## Evolution and ecology
+Evolution is change in inherited traits across generations. Natural selection occurs when heritable differences influence reproductive success. Ecosystems include organisms and their physical environment. Energy flows through food webs while matter cycles.
+
+## Photosynthesis and respiration
+Photosynthesis captures light energy and stores it in chemical bonds, using carbon dioxide and water to form sugars and release oxygen in oxygenic photosynthesis. Cellular respiration extracts usable energy from molecules and commonly uses oxygen in aerobic organisms.
+
+## Atomic structure
+Atoms contain protons and neutrons in a nucleus and electrons around it. Atomic number equals proton count. Isotopes have the same proton number but different neutron counts. Ions form when atoms gain or lose electrons.
+
+## Chemical bonds
+Ionic bonding involves electrostatic attraction between oppositely charged ions. Covalent bonding involves shared electron pairs. Metallic bonding involves delocalized electrons in a metal lattice. Molecular shape and polarity influence physical properties.
+
+## Reactions and conservation
+A chemical equation represents reactants and products. Balance equations so each element has the same atom count on both sides; atoms are rearranged, not created or destroyed in ordinary chemical reactions. A mole represents a fixed number of particles. Concentration often uses moles per liter.
+
+## Acids and bases
+The pH scale is logarithmic and relates to hydrogen-ion activity. Acids donate protons in the Brønsted-Lowry model; bases accept protons. Strong acids and bases dissociate extensively in water; strength is distinct from concentration.
+
+## Laboratory reasoning
+Use appropriate protective equipment, follow approved procedures, label samples, measure carefully, and dispose of materials according to institutional rules. Record observations separately from interpretations.
+<|endoftext|>
+Knowledge source: programming/security-privacy.md
+
+# Secure Programming and Privacy
+
+## Security mindset
+Treat all input from users, browsers, files, databases, plugins, and networks as untrusted. Validate input according to its intended type and range. Encode output for its destination context. Apply least privilege, safe defaults, and defense in depth.
+
+## Passwords and authentication
+Never store plaintext passwords or reversible password encryption. Use a dedicated password-hashing function such as Argon2id, scrypt, or bcrypt with appropriate parameters and unique salts. Use established authentication libraries when available. Add rate limits, account recovery safeguards, secure session handling, and multi-factor authentication where appropriate.
+
+## Injection prevention
+Use parameterized SQL statements rather than string concatenation. Escape HTML according to context and prefer safe DOM APIs such as `textContent`. Avoid shell command construction from untrusted strings; use argument arrays and allowlists. Validate file paths and ensure resolved paths remain inside intended directories.
+
+## Web security
+HTTPS protects data in transit. Cookies for sessions should generally use `Secure`, `HttpOnly`, and an appropriate `SameSite` policy. Protect state-changing requests against CSRF. Use a Content Security Policy where practical. Restrict CORS to trusted origins. Do not expose internal error traces to untrusted clients.
+
+## Server-side request forgery
+When a server fetches a user-supplied URL, restrict schemes, resolve and reject loopback/private/link-local/multicast/reserved addresses, re-check every redirect, set timeouts, limit response sizes, and preferably allowlist destinations. DNS rebinding and redirects require careful treatment.
+
+## Secrets
+Load secrets from environment variables or a secret manager. Do not put secrets in frontend JavaScript, source control, logs, crash reports, or distributable archives. Rotate secrets after accidental exposure.
+
+## File upload safety
+Limit upload size and allowed file types; do not trust the filename or Content-Type header. Store uploads outside executable web roots, generate server-side names, and scan where appropriate. Prevent path traversal and verify file contents.
+
+## Dependency hygiene
+Use maintained dependencies, pin and review versions, scan for known vulnerabilities, and remove unused packages. Keep a software bill of materials for production systems. Apply updates deliberately and test them.
+
+## Privacy principles
+Collect only data needed for a stated purpose. Explain retention and sharing. Restrict access and delete data when it is no longer needed. Avoid logging sensitive content. Provide users with meaningful controls and do not claim data is anonymous unless re-identification risk has been assessed.
+
+## Secure code review checklist
+Check authentication, authorization, input validation, output encoding, secrets, file access, network destinations, error handling, dependency versions, logging, rate limiting, and tests for abuse cases. Security review should be part of design and development, not a final patch.
+<|endoftext|>
+Knowledge source: science/chemistry-math-data-reference.md
+
+# Chemistry, Units, and Data Reference
+
+## Common SI units
+Length: meter (m). Mass: kilogram (kg). Time: second (s). Electric current: ampere (A). Temperature: kelvin (K). Amount of substance: mole (mol). Luminous intensity: candela (cd). Derived units include newton (N), joule (J), watt (W), pascal (Pa), and volt (V).
+
+## Dimensional analysis
+A valid equation must be dimensionally consistent. Convert units before combining quantities. For example, speed has dimensions of length divided by time. Unit conversion factors equal one, such as `1 km / 1000 m`, and can be multiplied into an expression without changing its value.
+
+## Chemistry calculations
+Molarity is amount of solute divided by solution volume in liters. Density is mass divided by volume. Percent by mass is component mass divided by total mass times 100%. Balance reaction equations before stoichiometric calculations. Use balanced coefficients as mole ratios.
+
+## Significant figures
+Measured values have limited precision. In multiplication and division, the result is generally limited by the factor with the fewest significant figures. In addition and subtraction, decimal place precision controls the result. Follow the conventions required by the course or laboratory.
+
+## Graph interpretation
+Read axis titles, units, scales, and legends. A slope is change in vertical quantity over horizontal quantity. An intercept may have a physical meaning only if zero is in the measured domain and the model assumptions support extrapolation.
+<|endoftext|>
+The Renaissance was a cultural, artistic, and scientific rebirth in Europe from the 14th to the 17th century that bridged the Middle Ages and modern history.
+<|endoftext|>
+Give me three tips for studying effectively. 1. **Active recall:** Test yourself instead of only re-reading notes.
+2. **Spaced repetition:** Review material across multiple days rather than cramming.
+3. **Teach the concept:** Explaining an idea in simple words quickly reveals gaps in understanding.
+<|endoftext|>
+Write a Python program that reads a JSON file safely. ```python
+import json
+from pathlib import Path
+
+def load_json(path: str | Path):
+    file_path = Path(path)
+    try:
+        with file_path.open('r', encoding='utf-8') as file:
+            return json.load(file)
+    except FileNotFoundError:
+        raise FileNotFoundError(f'JSON file not found: {file_path}')
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'Invalid JSON in {file_path}: {exc}') from exc
+```
+<|endoftext|>
+Explain Big-O notation in simple terms. Big-O notation measures how fast an algorithm slows down as the amount of data grows. For example, O(1) takes constant time, O(n) grows linearly with input size, and O(n^2) grows quadratically.
+<|endoftext|>
+Knowledge source: languages/python.md
+
+# Python Programming Guide
+
+## Language overview
+Python is a dynamically typed, general-purpose language with readable syntax and a large standard library. Indentation defines code blocks. Use a supported Python version and a virtual environment for project dependencies.
+
+## Core syntax
+```python
+from collections.abc import Iterable
+
+
+def total_positive(numbers: Iterable[int]) -> int:
+    return sum(number for number in numbers if number > 0)
+
+
+if __name__ == "__main__":
+    print(total_positive([-2, 3, 4]))
+```
+
+## Data structures
+Lists are ordered and mutable. Tuples are ordered and immutable. Dictionaries map hashable keys to values. Sets store unique hashable items. Choose `collections.deque` for efficient operations at both ends, `Counter` for frequencies, and `defaultdict` when a missing key should be initialized automatically.
+
+## Functions and classes
+Use positional-only, keyword-only, default, and variadic parameters deliberately. Avoid mutable default arguments. Use `dataclasses.dataclass` for simple data containers. Use properties for controlled attribute access. Use composition when one object should delegate to another.
+
+## Files and paths
+Prefer `pathlib.Path` and explicit encodings. Use context managers so files close reliably.
+```python
+from pathlib import Path
+
+path = Path("notes.txt")
+text = path.read_text(encoding="utf-8")
+path.write_text(text + "\nUpdated", encoding="utf-8")
+```
+
+## Errors
+Catch specific exceptions, preserve causes with `raise ... from exc`, and do not return fake success values after an error. Validate data at program boundaries.
+
+## Type hints
+Use built-in generics such as `list[str]`, `dict[str, int]`, and `str | None` on modern Python. Use `Protocol` for structural interfaces and `TypedDict` for dictionary-shaped data. Type hints help tools but do not validate values at runtime.
+
+## Concurrency
+Use `asyncio` for large numbers of concurrent I/O tasks, threads for blocking I/O when appropriate, and multiprocessing for CPU-heavy work that can be split. Do not assume async makes CPU-bound tasks faster. Use locks or queues when sharing mutable state.
+
+## Testing and packaging
+Use `unittest` or `pytest`; keep tests deterministic. Define dependencies in `pyproject.toml` or requirements files. Use virtual environments, formatters, linters, and type checkers. Build a package with a clear module layout and documented entry points.
+
+## Common pitfalls
+Avoid `is` for value equality (use `==` except for identity checks such as `x is None`). Beware shared nested mutable objects. Do not modify a collection while iterating over it unless the operation is designed for that. Be careful with floating-point equality, time zones, and implicit text encodings.
+<|endoftext|>
+Knowledge source: languages/java-csharp-cpp-rust-go.md
+
+# Java, C#, C++, Rust, and Go
+
+## Java
+Java is statically typed and runs on the JVM. Classes, interfaces, generics, exceptions, and garbage collection are central concepts. Use try-with-resources for closeable resources. Prefer immutable data where possible and use collections according to their access patterns. Build projects with Maven or Gradle and test with JUnit.
+
+```java
+import java.util.List;
+
+public final class NumberTools {
+    private NumberTools() {}
+
+    public static int sum(List<Integer> values) {
+        return values.stream().mapToInt(Integer::intValue).sum();
+    }
+}
+```
+
+## C# and .NET
+C# supports object-oriented, functional, and asynchronous programming. Use `async`/`await` for I/O work, `using` for resource cleanup, nullable reference types to expose nullability, and LINQ for readable data transformations. ASP.NET Core is commonly used for web APIs. NuGet manages packages.
+
+```csharp
+public static int SumPositive(IEnumerable<int> values)
+{
+    return values.Where(value => value > 0).Sum();
+}
+```
+
+## C and C++
+C exposes low-level memory and system interfaces. C++ adds abstractions such as classes, templates, RAII, smart pointers, and standard containers. Prefer `std::vector`, `std::string`, `std::unique_ptr`, and standard algorithms rather than manual memory management unless there is a measured need. Match every allocation with the correct ownership and lifetime. Compile with warnings and sanitizers during development.
+
+```cpp
+#include <numeric>
+#include <vector>
+
+int sum(const std::vector<int>& values) {
+    return std::accumulate(values.begin(), values.end(), 0);
+}
+```
+
+## Rust
+Rust combines ownership, borrowing, lifetimes, algebraic data types, and pattern matching to prevent many memory-safety errors at compile time. Use `Result<T, E>` for recoverable failures and `Option<T>` for optional values. Borrow data where ownership transfer is unnecessary. Use `cargo fmt`, `cargo clippy`, and `cargo test`.
+
+```rust
+fn sum_positive(values: &[i32]) -> i32 {
+    values.iter().copied().filter(|value| *value > 0).sum()
+}
+```
+
+## Go
+Go emphasizes small interfaces, explicit error returns, goroutines, channels, and simple tooling. Check returned errors. Keep packages focused and avoid unnecessary abstraction. Use `context.Context` for cancellation and deadlines. Run `gofmt`, `go vet`, and `go test`.
+
+```go
+func Sum(values []int) int {
+    total := 0
+    for _, value := range values {
+        total += value
+    }
+    return total
+}
+```
+
+## Cross-language principles
+Learn each language's ownership and memory model, concurrency primitives, standard collections, error conventions, package system, test tools, and formatting rules. Do not translate syntax mechanically; use idioms that are natural and safe in the target language.
+<|endoftext|>
+Write a SQL query that selects the five newest users. ```sql
+SELECT id, username, created_at
+FROM users
+ORDER BY created_at DESC
+LIMIT 5;
+```
+<|endoftext|>
+What causes earthquakes? Earthquakes occur when tectonic plates along fault lines in Earth's crust get stuck due to friction and then suddenly slip, releasing built-up energy as seismic waves.
+<|endoftext|>
+Water is a polar inorganic molecule with the chemical formula H2O. Its hydrogen bonds give water a high specific heat capacity, strong surface tension, and the ability to dissolve many ionic and polar substances.
+<|endoftext|>
+Knowledge source: web/backend-http-apis.md
+
+# Backend Development, HTTP, and API Design
+
+## HTTP basics
+HTTP is a request-response protocol. A request contains a method, target, headers, and sometimes a body. A response contains a status code, headers, and sometimes a body. Common methods include GET for retrieval, POST for processing or creation, PUT for replacement, PATCH for partial updates, and DELETE for removal.
+
+## Status codes
+2xx indicates success, 3xx redirection, 4xx client-side problems, and 5xx server-side failures. Common examples: 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized (not authenticated), 403 Forbidden (not allowed), 404 Not Found, 409 Conflict, 422 Unprocessable Content, 429 Too Many Requests, 500 Internal Server Error, and 503 Service Unavailable.
+
+## API design checklist
+Use clear resource names, consistent JSON shapes, explicit validation, predictable pagination, stable error payloads, timeouts, rate limits, request-size limits, and versioning where necessary. Document authentication and authorization separately. Do not expose stack traces or internal configuration.
+
+## REST concepts
+REST uses resources and uniform interfaces. A resource has a URI and representations such as JSON. A practical REST service should preserve HTTP method semantics, use appropriate status codes, and make retry behavior predictable. Not every JSON endpoint is strictly REST; consistency matters more than labels.
+
+## JSON handling
+Parse JSON with a real parser and validate the resulting types and fields. JSON syntax validity does not mean the data is trustworthy. Reject unexpected fields where appropriate, limit nesting and size, and encode JSON with a library rather than hand-building strings.
+
+## Request validation
+Validate length, range, format, authorization, and business rules on the server even when the browser validates too. Return actionable client errors. Do not echo secrets or sensitive submitted values.
+
+## Reliability
+Use request timeouts, bounded retries with backoff for transient failures, idempotency keys for retried writes, and circuit breakers only when their complexity is justified. Keep blocking work out of event-loop threads. Log request identifiers and response status.
+
+## Minimal Python HTTP handler example
+```python
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/health":
+            self.send_error(404)
+            return
+        body = json.dumps({"status": "ok"}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 8080), Handler).serve_forever()
+```
+
+This example is for local learning, not a complete production server. Production services also need authentication, TLS termination, logging, limits, and careful concurrency management.
+<|endoftext|>
+Transformers are deep learning architectures built on self-attention mechanisms, allowing models to weigh relationships between all tokens in a sequence simultaneously.
+<|endoftext|>
+Create a JavaScript function that removes duplicate values from an array. ```javascript
+function uniqueValues(items) {
+  return [...new Set(items)];
+}
+
+console.log(uniqueValues([1, 2, 2, 3])); // [1, 2, 3]
+```
+<|endoftext|>
+The Industrial Revolution began in Great Britain in the late 18th century, introducing mechanized manufacturing, steam power, and major economic and social transformations.
+<|endoftext|>
+Python is a high-level, interpreted programming language known for its readable syntax and extensive ecosystem for web development, automation, and machine learning.
+<|endoftext|>
+Knowledge source: languages/javascript-typescript.md
+
+# JavaScript and TypeScript Guide
+
+## JavaScript essentials
+JavaScript is dynamically typed and uses lexical scope. `const` prevents reassignment of a binding, not mutation of an object. Use `let` for bindings that change and avoid `var` in modern code. Prefer strict equality (`===`) and explicit conversions.
+
+## Functions and objects
+Functions are first-class values. Arrow functions capture the surrounding `this`; regular methods have their own call-time `this`. Objects store properties, while arrays are ordered collections. Use `Map` and `Set` when their semantics fit better than plain objects and arrays.
+
+## Asynchronous JavaScript
+Promises represent future results. `async` functions return promises, and `await` pauses that async function until a promise settles. Handle errors with `try/catch` and make cancellation or timeout behavior explicit.
+```javascript
+async function loadJson(url, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+  return response.json();
+}
+```
+
+## DOM safety
+Use `textContent` for plain text. Do not place untrusted strings in `innerHTML`. Register event listeners with `addEventListener`, and remove listeners or abort requests when components are disposed. Avoid relying on global variables for application state.
+
+## Modules
+Use ES modules with `export` and `import`. Keep modules focused. Avoid circular imports. In Node.js, understand the project's module mode and file extensions.
+
+## TypeScript
+TypeScript adds static type checking and compiles to JavaScript. Prefer explicit interfaces or type aliases for public shapes. Use generics for reusable algorithms. Avoid `any`; use `unknown` and narrow the value. Types disappear at runtime, so validate untrusted JSON separately.
+```typescript
+interface User {
+  id: string;
+  displayName: string;
+  email?: string;
+}
+
+function getDisplayName(user: User): string {
+  return user.displayName.trim();
+}
+```
+
+## Tooling
+Node.js runs JavaScript outside browsers. npm, pnpm, and yarn manage packages. ESLint detects common errors; Prettier formats code. Use a lockfile and scripts in `package.json`. For browser projects, test in real target browsers and inspect network requests and console errors.
+
+## Common pitfalls
+Do not assume an asynchronous operation has finished without awaiting it. Avoid mutating shared arrays or objects unexpectedly. Use `===` instead of loose equality in most application code. Validate numbers because `NaN` is still of type `number`. Watch for time-zone and daylight-saving behavior when handling dates.
+<|endoftext|>
+Knowledge source: languages/swift-ios.md
+
+# Swift and iOS Development
+
+## Swift overview
+Swift is a compiled, strongly typed language used for Apple platforms. It emphasizes value types, optionals, protocols, generics, and memory safety. Common value types include `struct`, `enum`, and tuples; `class` provides reference semantics and inheritance.
+
+## Optionals
+An optional represents either a value or no value. Prefer `if let`, `guard let`, nil coalescing (`??`), or optional chaining. Avoid force unwrap (`!`) unless the invariant is genuinely guaranteed.
+```swift
+func greeting(for name: String?) -> String {
+    guard let name, !name.isEmpty else {
+        return "Hello!"
+    }
+    return "Hello, \(name)!"
+}
+```
+
+## Protocol-oriented design
+Protocols describe behavior. Extensions can provide default implementations. Use generics and protocol constraints to write reusable code without unnecessary inheritance.
+
+## Concurrency
+Use `async` and `await` for asynchronous work. Use `Task` to start a task and cancellation checks for cancellable work. `@MainActor` is appropriate for UI-bound state. Do not block the main thread with long-running work. Use actors to protect mutable state that is shared across concurrent tasks.
+
+## SwiftUI
+SwiftUI views describe UI from state. State changes cause the framework to recompute relevant view bodies. Use `@State` for local view-owned state, `@Binding` to edit state owned elsewhere, and observable models for shared feature state. Keep view bodies declarative and extract subviews when it improves clarity.
+```swift
+import SwiftUI
+
+struct CounterView: View {
+    @State private var count = 0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Count: \(count)")
+            Button("Increase") { count += 1 }
+        }
+        .padding()
+    }
+}
+```
+
+## UIKit and app lifecycle
+UIKit uses view controllers, views, delegates, and target-action. Respect the application lifecycle and scene lifecycle. Keep UI updates on the main actor. Use Auto Layout or stack views for adaptable layouts.
+
+## Persistence and networking
+Use `URLSession` for network requests, `Codable` for structured serialization, and suitable persistence such as SwiftData, Core Data, or files depending on requirements. Handle response status codes, decoding failures, cancellation, and offline states.
+
+## App quality
+Support Dynamic Type, VoiceOver, localization, dark mode, different screen sizes, and permission denial. Request only permissions required for a clear user-facing feature. Store credentials in Keychain rather than preferences. Test on simulator and physical devices where practical.
+<|endoftext|>
+Knowledge source: programming/foundations.md
+
+# Programming Foundations
+
+## What a program is
+A program is an explicit set of instructions that transforms inputs into outputs. A useful program is correct, readable, testable, maintainable, and safe. Separate a problem into small steps: define the input, define the expected output, identify constraints, choose a representation, write the simplest algorithm, and test normal and unusual cases.
+
+## Values, types, and variables
+A value is data such as a number, string, boolean, list, or object. A type defines the operations that make sense for a value. Variables give names to values or storage locations. Prefer descriptive names (`total_price`, `user_id`) rather than cryptic names. Use constants for values that should not change. Validate data at boundaries instead of assuming input is well-formed.
+
+## Control flow
+Sequence runs statements in order. Selection (`if`, `else`, `switch`, `match`) chooses a branch. Iteration (`for`, `while`) repeats work. Functions package reusable behavior. A loop should make progress toward a clear stopping condition; otherwise it may run forever.
+
+## Functions and interfaces
+A function should have a clear purpose, explicit inputs, a useful result, and documented side effects. Keep functions small enough to understand. Prefer returning values over mutating global state. Use type annotations where the language supports them. An interface or contract describes what callers may rely on without exposing implementation details.
+
+## Errors and validation
+Distinguish invalid input, expected operational failures, and programmer defects. Validate untrusted input; handle expected exceptions specifically; preserve the original cause when rethrowing; and do not silently ignore failures. Error messages should explain what failed and what the caller can do next, without exposing secrets.
+
+## State and mutability
+State is information that changes over time. Mutable shared state creates hidden dependencies and race conditions. Prefer immutable data when practical, make ownership clear, and keep state changes close to the code that owns them. In concurrent programs, protect shared mutable state with suitable synchronization or use message passing.
+
+## Complexity and maintainability
+Optimize only after measuring. First choose a clear algorithm and data structure. Avoid needless duplication, overly broad functions, hidden dependencies, and premature abstraction. Comments should explain why a non-obvious decision exists; names should explain what code does.
+
+## A practical problem-solving checklist
+1. Restate the problem and examples.
+2. Ask what inputs are valid and what output is required.
+3. Identify edge cases: empty input, one item, duplicates, boundaries, invalid values, and large input.
+4. Select data structures and an algorithm.
+5. Implement a small, understandable version.
+6. Add automated tests.
+7. Run formatting, static checks, and tests.
+8. Review security, performance, accessibility, and maintainability where relevant.
+
+## Pseudocode example
+```text
+function find_max(numbers):
+    if numbers is empty:
+        return an explicit empty-input error
+    best = first number
+    for each number in numbers after the first:
+        if number > best:
+            best = number
+    return best
+```
+
+The algorithm uses O(n) time and O(1) extra space.
+<|endoftext|>
+The speed of light in a vacuum is exactly 299,792,458 meters per second. According to special relativity, nothing with mass can travel at or faster than the speed of light.
+<|endoftext|>
+World War II lasted from 1939 to 1945 and involved most of the world's nations, ending with the defeat of the Axis powers and the establishment of the United Nations.
+<|endoftext|>

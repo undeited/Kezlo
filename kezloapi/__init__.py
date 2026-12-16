@@ -1,0 +1,234 @@
+"""KezloAPI: the project's own local, offline application interface.
+
+This module never contacts a hosted AI provider. It answers from local
+knowledge retrieval and curated code examples. A small from-scratch model
+checkpoint is bundled for experimentation, but the response path does not
+allow it to freely invent code or factual answers.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+from typing import Iterator
+
+from knowledge_base import KnowledgeBase
+from kezloapi.code_recipes import CodeRecipeLibrary
+from kezloapi.tools import KezloTools
+
+CODE_PATTERN = re.compile(
+    r"\b(code|coding|program|programming|script|function|class|debug|bug|stack trace|source code|compiler|runtime|language|algorithm|terminal|api|endpoint|database|"
+    r"python|javascript|typescript|html|css|sql|swift|java|kotlin|c\+\+|c#|c|rust|golang|go|ruby|php|perl|lua|rscript|julia|dart|elixir|scala|haskell|powershell|"
+    r"cobol|fortran|assembly|zig|nim|crystal|objective[- ]?c|pascal|fsharp|f#|clojure|erlang|scheme|prolog|lisp|brainfuck|"
+    r"react|node(?:\.js)?|deno|bun|compiler|interpreter)\b",
+    re.IGNORECASE,
+)
+
+
+class KezloAPI:
+    """Offline response service shared by the web server and Python clients."""
+
+    version = "1.2.0"
+    name = "KezloAPI"
+
+    def __init__(self, runtime, project_root: Path):
+        self.runtime = runtime
+        project_root = Path(project_root).resolve()
+        self.knowledge = KnowledgeBase(
+            project_root / "knowledge",
+            project_root / "custom_texts",
+        )
+        self.code_recipes = CodeRecipeLibrary(project_root / "knowledge" / "training_examples.jsonl")
+        self.tools = KezloTools(project_root)
+
+    @staticmethod
+    def _latest_user_message(prompt: str) -> str:
+        matches = re.findall(
+            r"(?ms)^User:\s*(.*?)(?=^(?:Kezlo|User):|\Z)",
+            str(prompt or ""),
+        )
+        return matches[-1].strip() if matches else str(prompt or "").strip()
+
+    @staticmethod
+    def is_code_request(text: str, force_code: bool = False) -> bool:
+        if force_code:
+            return True
+        value = str(text or "")
+        coding_action = re.search(
+            r"\b(write|generate|create|build|make|implement|debug|fix|refactor|rewrite|modify|update|test|show|explain|review|analyze|read)\b",
+            value,
+            re.IGNORECASE,
+        )
+        # A generic coding verb + coding subject catches unfamiliar and niche
+        # languages (for example COBOL, Brainfuck, or a private DSL) without
+        # requiring every language name to be hard-coded here.
+        coding_subject = re.search(
+            r"\b(code|coding|program|programming|script|function|class|source|algorithm|compiler|interpreter|runtime|language)\b",
+            value, re.IGNORECASE,
+        )
+        if coding_action and (coding_subject or CODE_PATTERN.search(value)):
+            return True
+        fenced = re.search(r"```([a-zA-Z0-9_+#.-]+)\s*\n", value)
+        return bool(fenced and coding_action)
+
+    def search_knowledge(self, query: str, top_k: int = 5) -> dict:
+        return {
+            "query": str(query or ""),
+            "results": self.knowledge.search(query, top_k=top_k),
+            "knowledge": self.knowledge.stats(),
+            "capabilities": self.tools.status(),
+        }
+
+    def reindex_knowledge(self) -> dict:
+        return self.knowledge.reindex()
+
+    def health(self) -> dict:
+        return {
+            "name": self.name,
+            "version": self.version,
+            "status": "ok",
+            "mode": "fully-local-no-hosted-model-api",
+            "model_loaded": self.runtime.model is not None,
+            "architecture": self.runtime.architecture,
+            "tokenizer": self.runtime.tokenizer_mode,
+            "device": self.runtime.device,
+            "knowledge": self.knowledge.stats(),
+        }
+
+    def prepare_prompt(self, prompt: str, force_code: bool = False) -> tuple[str, list[dict]]:
+        latest = self._latest_user_message(prompt)
+        code_mode = self.is_code_request(latest, force_code)
+        hits = self.knowledge.search(latest, top_k=3 if code_mode else 2)
+
+        # The model's context window is intentionally respected. Character
+        # tokenizers need a much tighter prompt budget than subword tokenizers.
+        model = self.runtime.model
+        block_size = int(getattr(model, "block_size", 512)) if model is not None else 512
+        is_bpe = bool(getattr(self.runtime, "is_bpe", False))
+        budget = min(6000, block_size * (4 if is_bpe else 1))
+
+        if code_mode:
+            system = (
+                "System: You are Kezlo, a locally trained programming assistant. "
+                "Use the supplied local notes. Produce complete, readable code; include imports, "
+                "input validation, and error handling. State assumptions and limits. Never invent "
+                "library APIs or claim tests were run when they were not.\n"
+            )
+        else:
+            system = (
+                "System: You are Kezlo, a clear and careful local AI assistant. "
+                "Use supplied notes as references; distinguish facts from uncertainty.\n"
+            )
+
+        note_budget = max(0, min(2400 if is_bpe else 150, budget // 3))
+        note_lines = []
+        used_notes = 0
+        for hit in hits:
+            excerpt = re.sub(r"\s+", " ", hit["excerpt"]).strip()
+            remaining = note_budget - used_notes
+            if remaining <= 40:
+                break
+            excerpt = excerpt[:remaining]
+            line = f"[{hit['source']} — {hit['title']}] {excerpt}"
+            note_lines.append(line)
+            used_notes += len(line)
+        notes = "Local notes (offline):\n" + "\n".join(note_lines) + "\n" if note_lines else ""
+
+        # Preserve the latest user request verbatim when possible. Keep a small
+        # conversation tail for context without letting old turns evict it.
+        latest_limit = max(100, min(2200 if is_bpe else 250, budget - len(system) - len(notes) - 20))
+        latest = latest[-latest_limit:]
+        prompt_tail = f"User: {latest}\nKezlo:"
+        combined = system + notes + prompt_tail
+        if len(combined) > budget:
+            overflow = len(combined) - budget
+            notes = notes[:max(0, len(notes) - overflow)]
+            combined = system + notes + prompt_tail
+        if len(combined) > budget:
+            combined = combined[-budget:]
+        return combined, hits
+
+    @staticmethod
+    def _fixed_response(latest: str) -> str | None:
+        normalized = re.sub(r"[^a-z0-9 ]", "", latest.casefold()).strip()
+        if normalized in {"hi", "hello", "hey", "hi kezlo", "hello kezlo", "hey kezlo", "hi kezlo", "hello kezlo", "hey kezlo"}:
+            return "Hi! I'm Kezlo, a local-first assistant. I can search my offline notes, help with programming, review code, and use local tools when you approve."
+        if normalized in {"who are you", "what are you"}:
+            return "I'm Kezlo, a local assistant project with its own KezloAPI, an offline knowledge index, and a small model trained from random weights on the included local corpus."
+        if normalized in {"what can you do", "what can you help me with", "help"}:
+            return "I can search Kezlo's local notes, explain topics covered by the offline library, and return verified examples for supported coding tasks. My local model is an early prototype and does not match a large general-purpose assistant."
+        return None
+
+    def _knowledge_response(self, query: str) -> str:
+        hits = self.knowledge.search(query, top_k=3)
+        if hits and hits[0].get("score", 0) >= 0.15 and hits[0].get("overlap", 0) >= 0.60:
+            hit = hits[0]
+            excerpt = hit["excerpt"].strip()[:1500]
+            return (
+                f"From Kezlo's offline knowledge library — {hit['title']}\n\n"
+                f"{excerpt}\n\n"
+                f"Source: {hit['source']}\n"
+                "This is a retrieved source excerpt, not a claim that Kezlo knows every detail about the topic."
+            )
+
+        lines = [
+            "I couldn't find a sufficiently relevant, verified answer in Kezlo's offline knowledge library yet.",
+            "Kezlo's small from-scratch language model is still experimental, so I won't fill the gap with a guess.",
+        ]
+        if hits:
+            lines.append("Closest local references (not confirmed answers):")
+            for hit in hits[:3]:
+                lines.append(f"- {hit['source']} — {hit['title']}")
+        lines.append(
+            "Add trusted material under `knowledge/imports/` or `custom_texts/`, then reindex. "
+            "To include it in model training too, run `python train_all.py --profile laptop`."
+        )
+        return "\n".join(lines)
+
+    def stream(self, prompt: str, max_tokens: int = 320, temperature: float = 0.45,
+               top_k: int = 24, top_p: float = 0.9, stop_seqs=None,
+               force_code: bool = False) -> Iterator[str]:
+        latest = self._latest_user_message(prompt)
+        code_mode = self.is_code_request(latest, force_code)
+        if code_mode:
+            match = self.code_recipes.best_match(latest)
+            if match:
+                answer = match["answer"]
+            else:
+                hits = self.knowledge.search(latest, top_k=3)
+                lines = [
+                    "I don't have a sufficiently close, verified offline code example for this exact request yet.",
+                    "I won't invent code that may be incorrect. Here are the closest local references:",
+                ]
+                for hit in hits:
+                    excerpt = re.sub(r"\s+", " ", hit["excerpt"]).strip()
+                    lines.append(f"- {hit['source']} — {hit['title']}: {excerpt[:360]}")
+                lines.extend([
+                    "To teach Kezlo this task, add a verified example to `knowledge/training_examples.jsonl` "
+                    "or add reference material under `knowledge/imports/`, then rebuild the local index and retrain.",
+                    "Kezlo is an early small model; this offline prototype is not yet comparable to a large coding assistant.",
+                ])
+                answer = "\n".join(lines)
+            return (answer[index:index + 48] for index in range(0, len(answer), 48))
+
+        fixed = self._fixed_response(latest)
+        answer = fixed if fixed is not None else self._knowledge_response(latest)
+        return (answer[index:index + 48] for index in range(0, len(answer), 48))
+
+    def complete(self, prompt: str, max_tokens: int = 320, temperature: float = 0.45,
+                 top_k: int = 24, top_p: float = 0.9, stop_seqs=None,
+                 force_code: bool = False) -> dict:
+        chunks = list(self.stream(
+            prompt, max_tokens, temperature, top_k, top_p, stop_seqs, force_code
+        ))
+        return {"text": "".join(chunks), "model": "kezlo-local", "api": self.name}
+
+
+from .client import KezloClient, KezloClientError, KezloClient, KezloClientError
+
+# Compatibility aliases preserve existing integrations without using the old display brand.
+
+__all__ = ["KezloAPI", "KezloClient", "KezloClientError", "KezloAPI", "KezloClient", "KezloClientError"]
+
+
+# Backwards-compatible symbol for the legacy /kezloapi route namespace.
+KezloAPI = KezloAPI
