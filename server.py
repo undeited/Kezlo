@@ -616,7 +616,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
             except ImportError as exc:
                 self.send_json(503, {
                     "available": False,
-                    "error": "Install requirements.txt using setup_local.py to enable worksheet analysis.",
+                    "error": "Run setup_local.py to enable worksheet analysis.",
                     "detail": str(exc),
                 })
             return
@@ -636,7 +636,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                     "no_hosted_ocr_api": True,
                 })
             except ImportError as exc:
-                self.send_json(503, {"available": False, "error": "Install requirements.txt to enable local OCR.", "detail": str(exc)})
+                self.send_json(503, {"available": False, "error": "Run setup_local.py to enable local OCR.", "detail": str(exc)})
             return
         super().do_GET()
 
@@ -745,7 +745,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 clone_mode = str(body.get("mode", "hosted")).strip().lower()
                 if clone_mode == "browser":
                     if os.environ.get("KEZLO_ENABLE_BROWSER_CLONE") != "1":
-                        self.send_json(400, {"error": "Full browser cloning is available in a local Kezlo installation. Kezlo manages and installs its own Chromium runtime automatically; install dependencies from requirements.txt and retry."})
+                        self.send_json(400, {"error": "Full browser cloning is available in a local Kezlo installation. Run setup_local.py; Kezlo will install its managed Chromium runtime automatically."})
                         return
                     from browser_website_cloner import clone_with_browser
                     result = clone_with_browser(website_url)
@@ -883,7 +883,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 )
                 self.send_json(200, result)
             except ImportError as exc:
-                self.send_json(503, {"error": "Local worksheet dependencies are missing. Run setup_local.py or install requirements.txt.", "detail": str(exc)})
+                self.send_json(503, {"error": "Local worksheet dependencies are missing. Run setup_local.py.", "detail": str(exc)})
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)})
             except Exception as exc:
@@ -917,7 +917,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 result = read_image_bytes(image_bytes, filename)
                 self.send_json(200, result)
             except ImportError as exc:
-                self.send_json(503, {"error": "Local OCR dependencies are missing. Install requirements.txt.", "detail": str(exc)})
+                self.send_json(503, {"error": "Local OCR dependencies are missing. Run setup_local.py.", "detail": str(exc)})
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)})
             except Exception as exc:
@@ -954,7 +954,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                         results.append({**item, "ok": False, "text": "", "error": str(exc)[:300]})
                 self.send_json(200, {"query": query, "search_title": search_result.get("title", "Image search"), "results": results, "sources": search_result.get("sources", [])})
             except ImportError as exc:
-                self.send_json(503, {"error": "Local OCR dependencies are missing. Install requirements.txt.", "detail": str(exc)})
+                self.send_json(503, {"error": "Local OCR dependencies are missing. Run setup_local.py.", "detail": str(exc)})
             except Exception as exc:
                 self.send_json(500, {"error": f"Online image OCR failed: {exc}"})
             return

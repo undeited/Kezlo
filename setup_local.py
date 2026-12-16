@@ -2,9 +2,8 @@
 """One-command local Kezlo setup, data preparation, model checks, and launch.
 
 This script is local-only: it binds the web server to 127.0.0.1 and does not
-call any hosted AI, OCR, math, or training API. First-time pip installation may
-need package-index access; after dependencies are installed, inference and
-training run locally/offline.
+call any hosted AI, OCR, math, or training API. It installs lightweight API
+requirements plus local-only PyTorch, Tokenizers, and managed Chromium.
 """
 from __future__ import annotations
 
@@ -29,6 +28,18 @@ def _run(args: list[str], env: dict | None = None):
     subprocess.run(args, cwd=ROOT, env=env, check=True)
 
 
+def install_local_training_dependencies(python: str):
+    torch_command = [python, "-m", "pip", "install"]
+    torch_index = os.environ.get("KEZLO_TORCH_INDEX_URL", "").strip()
+    if not torch_index and sys.platform.startswith(("win32", "linux")):
+        torch_index = "https://download.pytorch.org/whl/cpu"
+    if torch_index:
+        torch_command.extend(["--index-url", torch_index])
+    torch_command.append("torch>=2.2")
+    _run(torch_command)
+    _run([python, "-m", "pip", "install", "tokenizers>=0.15"])
+
+
 def bootstrap(args):
     if not args.no_venv and os.environ.get("KEZLO_SETUP_IN_VENV") != "1":
         interpreter = venv_python()
@@ -44,6 +55,7 @@ def bootstrap(args):
     if not args.skip_install:
         _run([python, "-m", "pip", "install", "--upgrade", "pip"])
         _run([python, "-m", "pip", "install", "-r", "requirements.txt"])
+        install_local_training_dependencies(python)
 
     try:
         from kezlo_browser_runtime import ensure_managed_chromium

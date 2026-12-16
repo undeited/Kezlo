@@ -1,5 +1,7 @@
 import json
 import socket
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +20,28 @@ class DeploymentConfigTests(unittest.TestCase):
         self.assertIn("/kezloapi/:path*", sources)
         self.assertIn("/api/v1/:path*", sources)
         self.assertIn("api/index.py", config["functions"])
+
+    def test_vercel_function_excludes_local_browser_and_training_modules(self):
+        config = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
+        excluded = config["functions"]["api/index.py"]["excludeFiles"]
+        for path in ("browser_website_cloner.py", "kezlo_browser_runtime.py", "ocr/model.py", "ocr/data.py", "data/ocr/**", "grpo.py"):
+            self.assertIn(path, excluded)
+
+    def test_ocr_reader_imports_without_local_pytorch(self):
+        code = "\n".join([
+            "import builtins",
+            "original = builtins.__import__",
+            "def without_torch(name, *args, **kwargs):",
+            "    if name == 'torch' or name.startswith('torch.'):",
+            "        raise ModuleNotFoundError('torch is intentionally unavailable')",
+            "    return original(name, *args, **kwargs)",
+            "builtins.__import__ = without_torch",
+            "import ocr.reader",
+            "assert ocr.reader.KezloOCR is None",
+            "assert ocr.reader._load_model() == (None, None)",
+        ])
+        result = subprocess.run([sys.executable, "-c", code], cwd=PROJECT_ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_render_blueprint_uses_supabase_for_accounts_not_a_local_disk(self):
         text = (PROJECT_ROOT / "render.yaml").read_text(encoding="utf-8")

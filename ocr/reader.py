@@ -12,8 +12,13 @@ import ssl
 
 from PIL import Image, ImageOps, ImageFilter
 
-from .model import KezloOCR, IMAGE_HEIGHT, WIDTH_STRIDE, decode_ctc
-from .data import find_fonts
+try:
+    from .model import KezloOCR, IMAGE_HEIGHT, WIDTH_STRIDE, decode_ctc
+except ImportError:
+    KezloOCR = None
+    IMAGE_HEIGHT = 48
+    WIDTH_STRIDE = 4
+    decode_ctc = None
 from web_search.utils import is_public_http_url
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -27,6 +32,8 @@ _MODEL_LOCK = threading.Lock()
 
 def _load_model():
     global _MODEL, _MODEL_META
+    if KezloOCR is None:
+        return None, None
     with _MODEL_LOCK:
         if _MODEL is not None:
             return _MODEL, _MODEL_META

@@ -44,7 +44,7 @@ def _normalise_math(text: str) -> str:
 
 def _safe_parse(expr: str):
     if sp is None or parse_expr is None:
-        raise RuntimeError("SymPy is not installed. Run setup_local.py or install requirements.txt.")
+        raise RuntimeError("SymPy is not installed. Run setup_local.py.")
     if not expr or len(expr) > 180:
         raise ValueError("No clear mathematical expression was found.")
     if not re.fullmatch(r"[0-9A-Za-z+*/().^=<>!\-]+", expr):

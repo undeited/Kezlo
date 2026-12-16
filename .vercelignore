@@ -4,15 +4,28 @@ __pycache__/
 .pytest_cache/
 tests/
 .git/
+.kezlo-runtime/
 
 data/brain.json
 data/checkpoint.pth
 data/dataset.jsonl
 data/pretrain.txt
 data/tokenizer.json
+data/ocr/
 
 train.py
 train_all.py
 generate.py
 tokenizer.py
 custom_texts/
+
+ocr/model.py
+ocr/data.py
+ocr/train.py
+browser_website_cloner.py
+kezlo_browser_runtime.py
+grpo.py
+reward_model.py
+rl_common.py
+preference_dataset.py
+train_reward.py

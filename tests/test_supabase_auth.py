@@ -55,12 +55,20 @@ class SupabaseUsernameAuthTests(unittest.TestCase):
         self.assertNotIn("handle_local_auth_rpc", server)
         self.assertNotIn("/kezloapi/v1/accounts/", server)
 
-    def test_all_python_dependencies_are_in_the_single_requirements_file(self):
+    def test_server_requirements_exclude_local_only_heavy_packages(self):
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-        self.assertIn("playwright==1.66.0", requirements)
-        self.assertIn("torch>=2.2", requirements)
         self.assertIn("Pillow>=10.0", requirements)
+        self.assertIn("numpy>=1.24", requirements)
         self.assertIn("sympy>=1.12", requirements)
+        self.assertNotIn("playwright", requirements.lower())
+        self.assertNotIn("torch", requirements.lower())
+        self.assertNotIn("tokenizers", requirements.lower())
+
+    def test_local_setup_installs_training_dependencies_separately(self):
+        setup = (ROOT / "setup_local.py").read_text(encoding="utf-8")
+        self.assertIn('"torch>=2.2"', setup)
+        self.assertIn('"tokenizers>=0.15"', setup)
+        self.assertIn("install_local_training_dependencies(python)", setup)
 
 
 if __name__ == "__main__":
