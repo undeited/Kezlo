@@ -13,8 +13,31 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "includeFiles": "{server.py,knowledge_base.py,kezloapi/**,knowledge/**,web_search/**}",
-      "excludeFiles": "{tests/**,data/**,train.py,train_all.py,generate.py,tokenizer.py,custom_texts/**,README.md,render.yaml}"
+      "includeFiles": "{server.py,website_cloner.py,knowledge_base.py,supabase_storage.py,kezloapi/**,knowledge/**,web_search/**,data/worksheet/router_model.json,data/worksheet/math_solver_card.json,data/worksheet/dataset_manifest.json}",
+      "excludeFiles": "{tests/**,data/brain.json,data/checkpoint.pth,data/dataset.jsonl,data/pretrain.txt,data/tokenizer.json,data/worksheet/*.jsonl,data/worksheet/sample_pages/**,train.py,train_all.py,generate.py,tokenizer.py,custom_texts/**,README.md,render.yaml}"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    }
+  ]
 }

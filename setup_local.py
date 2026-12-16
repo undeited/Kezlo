@@ -101,17 +101,28 @@ def bootstrap(args):
             _run(full_ocr)
 
     required = [
-        ROOT / "data" / "brain.json", ROOT / "data" / "checkpoint.pth",
-        ROOT / "data" / "reward_model.pt", ROOT / "data" / "aligned_model.pt",
         ROOT / "data" / "ocr" / "ocr_model.pt",
         ROOT / "data" / "worksheet" / "router_model.json",
         ROOT / "data" / "worksheet" / "math_solver_card.json",
     ]
+    if args.full_training:
+        required.extend([
+            ROOT / "data" / "brain.json",
+            ROOT / "data" / "checkpoint.pth",
+            ROOT / "data" / "reward_model.pt",
+            ROOT / "data" / "aligned_model.pt",
+        ])
     missing = [str(path.relative_to(ROOT)) for path in required if not path.exists()]
     if missing:
-        raise SystemExit("Setup is incomplete; missing artifacts: " + ", ".join(missing))
+        raise SystemExit("Setup is incomplete; missing required artifacts: " + ", ".join(missing))
+    if not args.full_training:
+        optional_transformer = [ROOT / "data" / "brain.json", ROOT / "data" / "checkpoint.pth", ROOT / "data" / "reward_model.pt", ROOT / "data" / "aligned_model.pt"]
+        absent_optional = [str(path.relative_to(ROOT)) for path in optional_transformer if not path.exists()]
+        if absent_optional:
+            print("[KEZLO SETUP] Optional transformer/RL artifacts not built: " + ", ".join(absent_optional), flush=True)
+            print("[KEZLO SETUP] Retrieval, worksheet routing, local math solving, and OCR can still run.", flush=True)
 
-    print("\n[KEZLO SETUP] Local models and generated worksheet data are ready.", flush=True)
+    print("\n[KEZLO SETUP] Required local models and generated worksheet data are ready.", flush=True)
     print("[KEZLO SETUP] No hosted AI/OCR/math APIs were used.", flush=True)
     if args.setup_only:
         return

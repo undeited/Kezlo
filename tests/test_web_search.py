@@ -4,9 +4,10 @@ import unittest
 from unittest.mock import patch
 
 from web_search.crawler import PageParser
-from web_search.engine import search_google_web
+from web_search.engine import search_google_web, web_scavenge
 from web_search.google import extract_destination_url, extract_google_links_and_results
 from web_search.utils import is_public_http_url
+from web_search.weather import WeatherPageParser, scrape_weather
 
 
 class WebSearchParserTests(unittest.TestCase):
@@ -75,6 +76,43 @@ class WebSearchParserTests(unittest.TestCase):
         self.assertIn("complete page text gathered by the crawler", result["content"])
         self.assertEqual(result["sources"][0]["favicon_url"], "https://example.com/favicon.ico")
         mock_scrape.assert_called_once()
+
+
+    def test_general_google_search_does_not_return_google_news_as_regular_web_results(self):
+        from web_search.engine import _is_news_query
+        self.assertFalse(_is_news_query("When was George Washington born?"))
+        self.assertTrue(_is_news_query("latest news about space exploration"))
+
+    @patch("web_search.engine.search_google_news_rss")
+    @patch("web_search.engine.search_google_web")
+    def test_news_rss_is_only_used_for_news_queries(self, mock_web, mock_news):
+        mock_web.return_value = None
+        mock_news.return_value = {"title": "Google News", "content": "news", "sources": []}
+        result = web_scavenge("When was George Washington born?")
+        self.assertEqual(result["title"], "No Matching Results")
+        mock_news.assert_not_called()
+        result = web_scavenge("latest news about space exploration")
+        self.assertEqual(result["title"], "Google News")
+        mock_news.assert_called_once()
+
+    def test_weather_parser_extracts_current_conditions(self):
+        parser = WeatherPageParser()
+        parser.feed("<h1 class='CurrentConditions--location--abc'>Overland Park, KS</h1><div data-testid='TemperatureValue'>34°</div><div class='CurrentConditions--phraseValue--abc'>Mostly Cloudy</div>")
+        self.assertEqual(parser.values["temperature"], "34°")
+        self.assertEqual(parser.values["condition"], "Mostly Cloudy")
+        self.assertEqual(parser.values["location"], "Overland Park, KS")
+
+    @patch("web_search.weather.fetch_html")
+    @patch("web_search.weather._weather_result_url")
+    def test_weather_scraper_returns_weather_com_current_conditions(self, mock_url, mock_fetch):
+        mock_url.return_value = "https://www.weather.com/weather/today/l/Overland+Park+KS"
+        markup = "<h1 class='CurrentConditions--location--abc'>Overland Park, KS</h1><span data-testid='TemperatureValue'>34°</span><div class='CurrentConditions--phraseValue--abc'>Mostly Cloudy</div>"
+        mock_fetch.return_value = (markup, mock_url.return_value)
+        result = scrape_weather("Overland Park, KS")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["temperature"], "34°")
+        self.assertEqual(result["condition"], "Mostly Cloudy")
+        self.assertEqual(result["source"], "Weather.com")
 
     def test_local_and_non_http_urls_are_rejected(self):
         self.assertFalse(is_public_http_url("http://127.0.0.1/"))

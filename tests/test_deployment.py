@@ -41,11 +41,13 @@ class DeploymentConfigTests(unittest.TestCase):
         handler._restore_original_api_path(fake)
         self.assertEqual(fake.path, "/__invalid_kezlo_route__")
 
-    def _dispatch_vercel_request(self, method, path, payload=None):
+    def _dispatch_vercel_request(self, method, path, payload=None, origin=None):
         request_socket, client_socket = socket.socketpair()
         client_socket.settimeout(3)
         body = b"" if payload is None else json.dumps(payload).encode("utf-8")
         headers = [f"{method} {path} HTTP/1.1", "Host: localhost", "Connection: keep-alive"]
+        if origin:
+            headers.append(f"Origin: {origin}")
         if payload is not None:
             headers.extend([
                 "Content-Type: application/json",
@@ -74,7 +76,8 @@ class DeploymentConfigTests(unittest.TestCase):
             "GET", "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fhealth"
         )
         self.assertIn(b"200 OK", head)
-        self.assertEqual(json.loads(body)["status"], "ok")
+        self.assertEqual(json.loads(body), {"status": "ok"})
+        self.assertIn(b"Cache-Control: no-store", head)
 
     def test_vercel_function_serves_local_code_generation_without_loaded_model(self):
         head, body = self._dispatch_vercel_request(
@@ -84,8 +87,28 @@ class DeploymentConfigTests(unittest.TestCase):
         )
         payload = json.loads(body)
         self.assertIn(b"200 OK", head)
-        self.assertEqual(payload["api"], "KezloAPI")
+        self.assertNotIn("api", payload)
+        self.assertNotIn("model", payload)
         self.assertIn("binary_search", payload["choices"][0]["text"])
+
+    def test_vercel_config_adds_baseline_security_headers(self):
+        config = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
+        headers = config.get("headers", [])
+        all_headers = {item["key"].lower(): item["value"] for rule in headers for item in rule["headers"]}
+        self.assertEqual(all_headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(all_headers.get("x-frame-options"), "DENY")
+        self.assertIn("microphone=()", all_headers.get("permissions-policy", ""))
+
+    def test_weather_route_requires_location_before_fetching(self):
+        head, body = self._dispatch_vercel_request(
+            "POST",
+            "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fweather",
+            {"location": ""},
+        )
+        payload = json.loads(body)
+        self.assertIn(b"400", head)
+        self.assertFalse(payload["ok"])
+        self.assertIn("city or ZIP", payload["error"])
 
     def test_vercel_function_serves_safe_task_planning(self):
         head, body = self._dispatch_vercel_request(
@@ -115,9 +138,33 @@ class DeploymentConfigTests(unittest.TestCase):
         )
         status_payload = json.loads(status_body)
         self.assertIn(b"200 OK", status_head)
-        self.assertTrue(status_payload["serverless"])
-        self.assertFalse(status_payload["command_execution_enabled"])
+        self.assertEqual(status_payload, {
+            "planning": True,
+            "debugging": True,
+            "command_execution_enabled": False,
+        })
+        self.assertNotIn(b"/tmp/", status_body)
+
+    def test_vercel_api_cors_is_same_origin_only(self):
+        path = "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fhealth"
+        same_head, _ = self._dispatch_vercel_request("GET", path, origin="http://localhost")
+        other_head, _ = self._dispatch_vercel_request("GET", path, origin="https://other.example")
+        self.assertIn(b"Access-Control-Allow-Origin: http://localhost", same_head)
+        self.assertNotIn(b"Access-Control-Allow-Origin", other_head)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_frontend_keeps_links_in_current_tab_and_supports_responsive_layouts(self):
+        script = (PROJECT_ROOT / "js/script.js").read_text(encoding="utf-8")
+        styles = (PROJECT_ROOT / "css/style.css").read_text(encoding="utf-8")
+        browser_cloner = (PROJECT_ROOT / "browser_website_cloner.py").read_text(encoding="utf-8")
+        self.assertIn("link.target = '_self'", script)
+        self.assertIn("new MutationObserver(enforceSingleTabLinks)", script)
+        self.assertIn('page.on("popup", lambda popup: popup.close())', browser_cloner)
+        self.assertIn("@media (max-width: 768px)", styles)
+        self.assertIn("@media (max-width: 480px)", styles)
+        self.assertIn("@media (max-height: 520px) and (orientation: landscape)", styles)
+        self.assertIn("env(safe-area-inset-bottom)", styles)
+        self.assertIn("@media (pointer: coarse)", styles)

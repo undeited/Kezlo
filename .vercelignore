@@ -20,3 +20,5 @@ generate.py
 tokenizer.py
 requirements-training.txt
 custom_texts/
+
+# Do not publish model weights, prompts, private training records, or local workspaces

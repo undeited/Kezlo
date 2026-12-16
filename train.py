@@ -242,12 +242,13 @@ def load_pretrain_ids(tokenizer: KezloTokenizer, block_size: int):
         ids = ids * repeats
     return torch.tensor(ids, dtype=torch.long)
 
-def build_sft_sequences(tokenizer: KezloTokenizer, block_size: int):
-    if not DATASET_PATH.exists():
+def build_sft_sequences(tokenizer: KezloTokenizer, block_size: int, dataset_path: Path = DATASET_PATH):
+    dataset_path = Path(dataset_path)
+    if not dataset_path.exists():
         return []
 
     sequences = []
-    with DATASET_PATH.open("r", encoding="utf-8", errors="ignore") as f:
+    with dataset_path.open("r", encoding="utf-8", errors="replace") as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -303,6 +304,94 @@ def build_sft_sequences(tokenizer: KezloTokenizer, block_size: int):
                         )
                     )
     return sequences
+
+
+def evaluate_sft(model: KezloV2, sequences, device, batch_size: int) -> float | None:
+    if not sequences:
+        return None
+    model.eval()
+    total_loss = 0.0
+    total_tokens = 0
+    with torch.no_grad():
+        for start in range(0, len(sequences), max(1, batch_size)):
+            batch = sequences[start:start + max(1, batch_size)]
+            inputs = torch.stack([item[0] for item in batch]).to(device)
+            targets = torch.stack([item[1] for item in batch]).to(device)
+            _, loss = model(inputs, targets)
+            token_count = int((targets != -100).sum().item())
+            if token_count:
+                total_loss += float(loss.item()) * token_count
+                total_tokens += token_count
+    return total_loss / total_tokens if total_tokens else None
+
+
+def save_training_checkpoint(model, tokenizer, args, device, stage, completed_steps, validation_loss=None):
+    payload = {
+        "format_version": 2,
+        "architecture": "kezlo-v2-rope-swiglu",
+        "model_state": model.state_dict(),
+        "vocab_size": tokenizer.vocab_size,
+        "n_embd": model.n_embd,
+        "n_head": model.n_head,
+        "n_layer": model.n_layer,
+        "block_size": model.block_size,
+        "hidden_dim": model.hidden_dim,
+        "dropout": float(args.dropout),
+        "training": {
+            "stage": stage,
+            "completed_steps": completed_steps,
+            "seed": int(args.seed),
+            "device": str(device),
+            "pretrain_steps_requested": int(args.pretrain_steps),
+            "sft_steps_requested": int(args.sft_steps),
+            "validation_loss": validation_loss,
+            "train_file": "data/dataset.jsonl",
+            "validation_file": str(Path(args.validation_path).name),
+        },
+    }
+    temporary_checkpoint = CHECKPOINT_PATH.with_suffix(CHECKPOINT_PATH.suffix + ".tmp")
+    torch.save(payload, temporary_checkpoint)
+    temporary_checkpoint.replace(CHECKPOINT_PATH)
+
+    model_card_path = DATA_DIR / "model_card.json"
+    model_card = {}
+    try:
+        if model_card_path.exists():
+            current_card = json.loads(model_card_path.read_text(encoding="utf-8"))
+            if isinstance(current_card, dict):
+                model_card = current_card
+    except (OSError, json.JSONDecodeError):
+        pass
+    model_card.update({
+        "name": "Kezlo Local Transformer",
+        "architecture": "kezlo-v2-rope-swiglu",
+        "parameters": sum(int(parameter.numel()) for parameter in model.parameters()),
+        "vocabulary": {"type": "byte-level-bpe" if tokenizer.is_bpe else "character", "size": tokenizer.vocab_size},
+        "n_embd": model.n_embd,
+        "n_head": model.n_head,
+        "n_layer": model.n_layer,
+        "block_size": model.block_size,
+        "training": {
+            "initialized_from_random_weights": bool(args.fresh or not args.resumed_checkpoint),
+            "stage": stage,
+            "completed_steps": completed_steps,
+            "seed": int(args.seed),
+            "device": str(device),
+            "validation_loss": validation_loss,
+            "training_data": "Local reference documents and curated conversation examples; see data/dataset_manifest.json.",
+            "external_ai_apis": False,
+            "hosted_datasets": False,
+        },
+        "limitations": [
+            "This is an experimental small transformer, not a large general-purpose language model.",
+            "A small locally authored corpus does not provide comprehensive world knowledge.",
+            "Retrieval and live web tools provide separate evidence and must not be described as learned model knowledge.",
+        ],
+    })
+    temporary_card = model_card_path.with_suffix(".json.tmp")
+    temporary_card.write_text(json.dumps(model_card, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary_card.replace(model_card_path)
+
 
 def export_brain_json(
     model: KezloV2, tokenizer: KezloTokenizer, stage_name: str, step: int
@@ -411,7 +500,23 @@ def main():
         action="store_true",
         help="Ignore existing checkpoint and train from scratch",
     )
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducible training")
+    parser.add_argument("--validation-path", default=str(DATA_DIR / "validation.jsonl"))
+    parser.add_argument("--dropout", type=float, default=0.1)
     args = parser.parse_args()
+    if args.num_threads < 1 or args.n_embd < 8 or args.n_head < 1 or args.n_layer < 1 or args.block_size < 8 or args.batch_size < 1:
+        parser.error("threads, dimensions, layers, block size, and batch size must be positive")
+    if args.n_embd % args.n_head:
+        parser.error("n-embd must be divisible by n-head")
+    if args.pretrain_steps < 0 or args.sft_steps < 0 or args.lr <= 0 or args.log_every < 1 or args.export_every < 1:
+        parser.error("training steps must be non-negative and learning rate/log/export intervals must be positive")
+    if not 0 <= args.dropout < 1:
+        parser.error("dropout must be in the range [0, 1)")
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
+    args.resumed_checkpoint = False
     torch.set_num_threads(max(1, args.num_threads))
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -440,6 +545,7 @@ def main():
         n_head=args.n_head,
         n_layer=args.n_layer,
         block_size=args.block_size,
+        dropout=args.dropout,
     ).to(device)
 
     param_count = sum(p.numel() for p in model.parameters())
@@ -451,13 +557,23 @@ def main():
 
     if CHECKPOINT_PATH.exists() and not args.fresh:
         try:
-            ckpt = torch.load(CHECKPOINT_PATH, map_location=device)
-            if (
-                ckpt.get("vocab_size") == tokenizer.vocab_size
-                and ckpt.get("n_embd") == args.n_embd
-            ):
-                model.load_state_dict(ckpt["model_state"])
+            try:
+                ckpt = torch.load(CHECKPOINT_PATH, map_location=device, weights_only=False)
+            except TypeError:
+                ckpt = torch.load(CHECKPOINT_PATH, map_location=device)
+            expected = {
+                "vocab_size": tokenizer.vocab_size,
+                "n_embd": args.n_embd,
+                "n_head": args.n_head,
+                "n_layer": args.n_layer,
+                "block_size": args.block_size,
+            }
+            if all(int(ckpt.get(key, value)) == int(value) for key, value in expected.items()):
+                model.load_state_dict(ckpt["model_state"], strict=True)
+                args.resumed_checkpoint = True
                 print(f"[Train] Resumed weights from '{CHECKPOINT_PATH}'.", flush=True)
+            else:
+                print("[Train] Existing checkpoint dimensions differ; starting from initialized weights.", flush=True)
         except Exception as exc:
             print(f"[Train] Starting fresh weights ({exc}).", flush=True)
 
@@ -507,14 +623,7 @@ def main():
                 if step % args.export_every == 0 or step == args.pretrain_steps:
                     export_brain_json(model, tokenizer, "pretrain", step)
 
-            torch.save(
-                {
-                    "model_state": model.state_dict(),
-                    "vocab_size": tokenizer.vocab_size,
-                    "n_embd": args.n_embd,
-                },
-                CHECKPOINT_PATH,
-            )
+            save_training_checkpoint(model, tokenizer, args, device, "pretrain", args.pretrain_steps)
         else:
             print(
                 "[Train] Skipping pre-training (not enough tokens in data/pretrain.txt).",
@@ -558,16 +667,17 @@ def main():
                 if step % args.export_every == 0 or step == args.sft_steps:
                     export_brain_json(model, tokenizer, "sft", step)
 
-            torch.save(
-                {
-                    "model_state": model.state_dict(),
-                    "vocab_size": tokenizer.vocab_size,
-                    "n_embd": args.n_embd,
-                },
-                CHECKPOINT_PATH,
+            validation_sequences = build_sft_sequences(
+                tokenizer, args.block_size, Path(args.validation_path)
             )
+            validation_loss = evaluate_sft(model, validation_sequences, device, args.batch_size)
+            if validation_loss is None:
+                print("[Validation] No held-out SFT examples were available; metrics are unavailable.", flush=True)
+            else:
+                print(f"[Validation] Held-out SFT token loss: {validation_loss:.4f}", flush=True)
+            save_training_checkpoint(model, tokenizer, args, device, "sft", args.sft_steps, validation_loss)
             print(
-                f"\n[Train] Complete! Exported weights to '{BRAIN_PATH}'.", flush=True
+                f"\n[Train] Complete! Exported weights to '{BRAIN_PATH}' and '{CHECKPOINT_PATH}'.", flush=True
             )
         else:
             print(

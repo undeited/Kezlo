@@ -30,14 +30,16 @@ class KezloAPI:
     version = "1.2.0"
     name = "KezloAPI"
 
-    def __init__(self, runtime, project_root: Path):
+    def __init__(self, runtime, project_root: Path, asset_root: Path | None = None):
         self.runtime = runtime
         project_root = Path(project_root).resolve()
+        asset_root = Path(asset_root or project_root).resolve()
+        self.asset_root = asset_root
         self.knowledge = KnowledgeBase(
-            project_root / "knowledge",
-            project_root / "custom_texts",
+            asset_root / "knowledge",
+            asset_root / "custom_texts",
         )
-        self.code_recipes = CodeRecipeLibrary(project_root / "knowledge" / "training_examples.jsonl")
+        self.code_recipes = CodeRecipeLibrary(asset_root / "knowledge" / "training_examples.jsonl")
         self.tools = KezloTools(project_root)
 
     @staticmethod
@@ -97,7 +99,7 @@ class KezloAPI:
     def prepare_prompt(self, prompt: str, force_code: bool = False) -> tuple[str, list[dict]]:
         latest = self._latest_user_message(prompt)
         code_mode = self.is_code_request(latest, force_code)
-        hits = self.knowledge.search(latest, top_k=3 if code_mode else 2)
+        hits = self.knowledge.search(latest, top_k=4 if code_mode else 3)
 
         # The model's context window is intentionally respected. Character
         # tokenizers need a much tighter prompt budget than subword tokenizers.
@@ -119,7 +121,7 @@ class KezloAPI:
                 "Use supplied notes as references; distinguish facts from uncertainty.\n"
             )
 
-        note_budget = max(0, min(2400 if is_bpe else 150, budget // 3))
+        note_budget = max(0, min(2400 if is_bpe else 190, budget // 3))
         note_lines = []
         used_notes = 0
         for hit in hits:
@@ -128,7 +130,8 @@ class KezloAPI:
             if remaining <= 40:
                 break
             excerpt = excerpt[:remaining]
-            line = f"[{hit['source']} — {hit['title']}] {excerpt}"
+            section = f" / {hit['section']}" if hit.get("section") else ""
+            line = f"[{hit['source']} — {hit['title']}{section}] {excerpt}"
             note_lines.append(line)
             used_notes += len(line)
         notes = "Local notes (offline):\n" + "\n".join(note_lines) + "\n" if note_lines else ""
@@ -159,15 +162,31 @@ class KezloAPI:
         return None
 
     def _knowledge_response(self, query: str) -> str:
-        hits = self.knowledge.search(query, top_k=3)
-        if hits and hits[0].get("score", 0) >= 0.15 and hits[0].get("overlap", 0) >= 0.60:
-            hit = hits[0]
-            excerpt = hit["excerpt"].strip()[:1500]
+        hits = self.knowledge.search(query, top_k=5)
+        supported = [hit for hit in hits if hit.get("score", 0) >= 0.15 and hit.get("overlap", 0) >= 0.45]
+        if supported:
+            sections = []
+            for hit in supported[:3]:
+                excerpt = hit["excerpt"].strip()[:1_100]
+                heading = hit["title"]
+                if hit.get("section") and hit["section"] != heading:
+                    heading = f"{heading} — {hit['section']}"
+                sections.append(f"### {heading}\n\n{excerpt}")
+            sources = []
+            seen_sources = set()
+            for hit in supported[:3]:
+                source_key = (hit["source"], hit["source_sha256"])
+                if source_key in seen_sources:
+                    continue
+                seen_sources.add(source_key)
+                sources.append(f"Source: {hit['source']} (SHA-256: {hit['source_sha256'][:12]})")
             return (
-                f"From Kezlo's offline knowledge library — {hit['title']}\n\n"
-                f"{excerpt}\n\n"
-                f"Source: {hit['source']}\n"
-                "This is a retrieved source excerpt, not a claim that Kezlo knows every detail about the topic."
+                "From Kezlo's offline knowledge library:\n\n"
+                + "\n\n".join(sections)
+                + "\n\nSources:\n"
+                + "\n".join(sources)
+                + "\n\nThese are retrieved local references. Check their source notes and dates for context; "
+                "a local excerpt is not proof that the library is complete or current."
             )
 
         lines = [
@@ -177,7 +196,8 @@ class KezloAPI:
         if hits:
             lines.append("Closest local references (not confirmed answers):")
             for hit in hits[:3]:
-                lines.append(f"- {hit['source']} — {hit['title']}")
+                section = f" / {hit['section']}" if hit.get("section") else ""
+                lines.append(f"- {hit['source']} — {hit['title']}{section}")
         lines.append(
             "Add trusted material under `knowledge/imports/` or `custom_texts/`, then reindex. "
             "To include it in model training too, run `python train_all.py --profile laptop`."

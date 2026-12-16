@@ -41,7 +41,13 @@ PROFILES = {
 
 
 def run(args):
-    command = [sys.executable, str(BASE_DIR / "generate.py"), "--math-count", str(args.math_count)]
+    command = [
+        sys.executable, str(BASE_DIR / "generate.py"),
+        "--math-count", str(args.math_count),
+        "--seed", str(args.seed),
+        "--validation-fraction", str(args.validation_fraction),
+        "--test-fraction", str(args.test_fraction),
+    ]
     subprocess.run(command, cwd=BASE_DIR, check=True)
 
     profile = PROFILES[args.profile]
@@ -59,6 +65,8 @@ def run(args):
         "--pretrain-steps", str(pretrain_steps),
         "--sft-steps", str(sft_steps),
         "--num-threads", str(args.num_threads),
+        "--seed", str(args.seed),
+        "--validation-path", str(BASE_DIR / "data" / "validation.jsonl"),
         "--log-every", str(args.log_every),
         "--export-every", str(max(1, pretrain_steps, sft_steps)),
     ]
@@ -75,6 +83,9 @@ def main():
     parser = argparse.ArgumentParser(description="Train Kezlo locally from scratch")
     parser.add_argument("--profile", choices=PROFILES, default="max-local")
     parser.add_argument("--math-count", type=int, default=300)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--validation-fraction", type=float, default=0.10)
+    parser.add_argument("--test-fraction", type=float, default=0.10)
     parser.add_argument("--pretrain-steps", type=int)
     parser.add_argument("--sft-steps", type=int)
     parser.add_argument("--num-threads", type=int, default=2)
@@ -82,6 +93,10 @@ def main():
     args = parser.parse_args()
     if args.math_count < 0 or args.num_threads < 1:
         parser.error("math-count must be >= 0 and num-threads must be >= 1")
+    if args.validation_fraction < 0 or args.test_fraction < 0 or args.validation_fraction + args.test_fraction >= 0.5:
+        parser.error("validation/test fractions must be non-negative and sum to less than 0.5")
+    if args.pretrain_steps is not None and args.pretrain_steps < 0 or args.sft_steps is not None and args.sft_steps < 0:
+        parser.error("training step counts must be non-negative")
     run(args)
 
 

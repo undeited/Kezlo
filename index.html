@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="system">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -121,49 +121,9 @@
                     <button type="button" class="settings-nav-item" data-settings-section="connection">
                         <span class="settings-nav-icon">◉</span><span>Connection</span>
                     </button>
-                    <button type="button" class="settings-nav-item" data-settings-section="data">
-                        <span class="settings-nav-icon">▤</span><span>Data &amp; privacy</span>
-                    </button>
-                    <button type="button" class="settings-nav-item" data-settings-section="tools">
-                        <span class="settings-nav-icon">⌘</span><span>Developer tools</span>
-                    </button>
-                    <button type="button" class="settings-nav-item" data-settings-section="about">
-                        <span class="settings-nav-icon">ⓘ</span><span>About Kezlo</span>
-                    </button>
                 </nav>
 
                 <div class="settings-content">
-                    <section class="settings-section active" data-settings-panel="general">
-                        <div class="settings-section-heading">
-                            <h3>General</h3>
-                            <p>Manage the way Kezlo works on this device.</p>
-                        </div>
-                        <div class="settings-card">
-                            <div class="settings-card-title">Web search</div>
-                            <div class="settings-row">
-                                <div class="settings-row-copy">
-                                    <strong>Enable web search</strong>
-                                    <span>Kezlo can search public websites when an internet connection is available.</span>
-                                </div>
-                                <label class="settings-switch" aria-label="Enable web search">
-                                    <input type="checkbox" id="webSearchSettingsToggle">
-                                    <span class="settings-switch-track"></span>
-                                </label>
-                            </div>
-                            <div class="settings-card-note">When you go offline, Kezlo automatically pauses web search and keeps using its local knowledge and KezloAPI.</div>
-                        </div>
-                        <div class="settings-card">
-                            <div class="settings-card-title">Appearance</div>
-                            <div class="settings-row">
-                                <div class="settings-row-copy">
-                                    <strong>Current Kezlo theme</strong>
-                                    <span>Your existing colors and layout are preserved.</span>
-                                </div>
-                                <span class="settings-value-pill">Default</span>
-                            </div>
-                        </div>
-                    </section>
-
                     <section class="settings-section" data-settings-panel="connection" hidden>
                         <div class="settings-section-heading">
                             <h3>Connection</h3>
@@ -180,8 +140,8 @@
                             <div class="settings-divider"></div>
                             <div class="settings-row">
                                 <div class="settings-row-copy">
-                                    <strong>Local Kezlo server</strong>
-                                    <span id="settingsServerDescription">Checking local server…</span>
+                                    <strong>Kezlo service</strong>
+                                    <span id="settingsServerDescription">Checking service…</span>
                                 </div>
                                 <span class="connection-status-pill checking" id="settingsServerStatus"><span class="connection-status-dot"></span>Checking</span>
                             </div>
@@ -192,16 +152,45 @@
                         </div>
                         <div class="settings-card settings-info-card">
                             <strong>Offline behavior</strong>
-                            <p>Local chat and the offline knowledge library continue to work while the internet is unavailable, as long as Kezlo's local server is running. Supabase sign-in and cloud-synced account data require an internet connection. Google web search resumes when you turn it back on after reconnecting.</p>
+                            <p>Local chat and Kezlo's bundled knowledge library remain available while the internet is unavailable. Google search and Weather.com lookups require an internet connection.</p>
                         </div>
                     </section>
 
-                    <section class="settings-section" data-settings-panel="data" hidden>
+                    <section class="settings-section active" data-settings-panel="general">
                         <div class="settings-section-heading">
-                            <h3>Data &amp; privacy</h3>
-                            <p>Your account and saved conversations are securely synced with Supabase.</p>
+                            <h3>General</h3>
+                            <p>Manage how Kezlo looks and works on this device.</p>
                         </div>
                         <div class="settings-card">
+                            <div class="settings-card-title">Appearance</div>
+                            <div class="settings-row">
+                                <div class="settings-row-copy">
+                                    <strong>Theme</strong>
+                                    <span>Choose dark, light, or follow your device appearance.</span>
+                                </div>
+                                <select class="settings-select" id="themeSelect" aria-label="Theme">
+                                    <option value="system">System</option>
+                                    <option value="dark">Dark</option>
+                                    <option value="light">Light</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="settings-card">
+                            <div class="settings-card-title">Web search</div>
+                            <div class="settings-row">
+                                <div class="settings-row-copy">
+                                    <strong>Enable web search</strong>
+                                    <span>Kezlo can search Google and read public websites when an internet connection is available.</span>
+                                </div>
+                                <label class="settings-switch" aria-label="Enable web search">
+                                    <input type="checkbox" id="webSearchSettingsToggle">
+                                    <span class="settings-switch-track"></span>
+                                </label>
+                            </div>
+                            <div class="settings-card-note">When you go offline, Kezlo pauses web search and continues with its local knowledge and KezloAPI.</div>
+                        </div>
+                        <div class="settings-card">
+                            <div class="settings-card-title">Account and data</div>
                             <div class="settings-row">
                                 <div class="settings-row-copy">
                                     <strong>Profile picture</strong>
@@ -221,55 +210,10 @@
                             <div class="settings-row">
                                 <div class="settings-row-copy">
                                     <strong>Account</strong>
-                                    <span id="settingsAccountDescription">Manage your Supabase username account.</span>
+                                    <span id="settingsAccountDescription">Manage your Kezlo username account.</span>
                                 </div>
                                 <button type="button" class="settings-secondary-btn" id="profileAuthActionBtn">Log in</button>
                             </div>
-                        </div>
-                    </section>
-
-                    <section class="settings-section" data-settings-panel="tools" hidden>
-                        <div class="settings-section-heading">
-                            <h3>Developer tools</h3>
-                            <p>Kezlo can automatically plan tasks, review code, find common issues, and run programs when you approve them.</p>
-                        </div>
-                        <div class="settings-card">
-                            <div class="settings-card-title">Local code execution</div>
-                            <div class="settings-row">
-                                <div class="settings-row-copy">
-                                    <strong>Execution status</strong>
-                                    <span id="toolsRunnerDescription">Checking local runtime…</span>
-                                </div>
-                                <span class="connection-status-pill checking" id="toolsRunnerStatus"><span class="connection-status-dot"></span>Checking</span>
-                            </div>
-                            <div class="settings-card-footer">
-                                <span id="toolsRunnerDetails">Checking installed language runtimes…</span>
-                                <button type="button" class="settings-secondary-btn" id="refreshToolsStatusBtn">Check now</button>
-                            </div>
-                        </div>
-                        <div class="settings-card settings-info-card">
-                            <strong>How developer tools work</strong>
-                            <p>Just describe what you need in normal chat. Kezlo can prepare a task plan, inspect code blocks, identify likely problems, and suggest fixes without special chat commands.</p>
-                            <p>When you ask Kezlo to run code, it shows a preview and asks for your approval before starting. Local execution calls installed compilers and interpreters directly—Docker is not required. Support depends on which language tools are installed on your computer; extra languages can be configured in <code>config/runtime_profiles.json</code>.</p>
-                            <p><strong>Important safety note:</strong> this local runner is not a secure sandbox. Programs you approve run with the normal permissions of your computer account and may access files or network resources available to that account. Only run code you understand and trust.</p>
-                            <p>On Render and Vercel, planning and code review still work, but local command execution is disabled. A hosted website cannot run programs on your personal computer.</p>
-                        </div>
-                    </section>
-
-                    <section class="settings-section" data-settings-panel="about" hidden>
-                        <div class="settings-section-heading">
-                            <h3>About Kezlo</h3>
-                            <p>A locally run assistant with its own API and knowledge library.</p>
-                        </div>
-                        <div class="settings-card">
-                            <div class="settings-about-brand">
-                                <img src="favicon.ico" alt="Kezlo" class="settings-about-icon">
-                                <div><strong>Kezlo</strong><span>Local assistant</span></div>
-                            </div>
-                            <div class="settings-divider"></div>
-                            <div class="settings-about-detail"><span>Application API</span><strong>KezloAPI</strong></div>
-                            <div class="settings-about-detail"><span>AI provider</span><strong>None — local only</strong></div>
-                            <div class="settings-about-detail"><span>Model architecture</span><strong id="settingsModelArchitecture">Loading model details…</strong></div>
                         </div>
                     </section>
                 </div>
@@ -338,7 +282,7 @@
     <script src="js/engine.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/supabase-config.js"></script>
+    <script src="js/code-runner.js"></script>
     <script src="js/script.js"></script>
-    <script src="js/voice-chat.js"></script>
 </body>
 </html>

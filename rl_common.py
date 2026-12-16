@@ -74,8 +74,12 @@ def load_base_checkpoint(path: Path = BASE_CHECKPOINT_PATH, map_location="cpu") 
     except TypeError:
         checkpoint = torch.load(path, map_location=map_location)
     config = load_model_config()
-    if int(checkpoint.get("n_embd", -1)) != config["n_embd"]:
-        raise ValueError("Base checkpoint dimensions do not match data/model_card.json.")
+    for field in ("n_embd", "n_head", "n_layer", "block_size"):
+        checkpoint_value = checkpoint.get(field)
+        if checkpoint_value is not None and int(checkpoint_value) != int(config[field]):
+            raise ValueError(f"Base checkpoint {field} does not match data/model_card.json.")
+    if checkpoint.get("architecture") not in {None, config.get("architecture")}:
+        raise ValueError("Base checkpoint architecture does not match data/model_card.json.")
     tokenizer = load_tokenizer(checkpoint)
     if tokenizer.vocab_size != int(checkpoint["vocab_size"]):
         raise ValueError("Tokenizer and base checkpoint vocabulary sizes differ.")

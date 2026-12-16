@@ -77,6 +77,15 @@ begin
         raise exception 'Kezlo username must be 3-24 characters using letters, numbers, underscore, period, or hyphen';
     end if;
 
+    if lower(btrim(requested_username)) = any(array[
+        'admin', 'administrator', 'root', 'system', 'support', 'moderator', 'mod',
+        'staff', 'owner', 'superuser', 'service', 'security', 'official', 'kezlo',
+        'api', 'webmaster', 'operator', 'sysadmin', 'helpdesk', 'billing', 'contact',
+        'abuse', 'postmaster', 'null', 'undefined'
+    ]) or lower(btrim(requested_username)) ~ '^(admin|administrator|root|system|support|moderator|mod|staff|owner|superuser|service|security|official|kezlo|api|webmaster|operator|sysadmin|helpdesk|billing|contact|abuse|postmaster)([0-9]+|[_.-].*)$' then
+        raise exception 'That Kezlo username is reserved and cannot be registered';
+    end if;
+
     insert into public.kezlo_profiles (id, username)
     values (new.id, requested_username);
 
@@ -94,3 +103,46 @@ comment on table public.kezlo_profiles is
     'Kezlo usernames and profile pictures. Auth passwords are managed only by Supabase Auth.';
 comment on table public.kezlo_chat_sessions is
     'Kezlo chat history protected with per-user row-level security.';
+insert into storage.buckets (id, name, public, file_size_limit)
+values
+    ('kezlo-app-data', 'kezlo-app-data', false, 52428800),
+    ('kezlo-workspaces', 'kezlo-workspaces', false, 2097152)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit;
+
+drop policy if exists "Users can read their own Kezlo workspace files" on storage.objects;
+create policy "Users can read their own Kezlo workspace files"
+    on storage.objects for select to authenticated
+    using (
+        bucket_id = 'kezlo-workspaces'
+        and (storage.foldername(name))[1] = (select auth.uid()::text)
+    );
+
+drop policy if exists "Users can upload their own Kezlo workspace files" on storage.objects;
+create policy "Users can upload their own Kezlo workspace files"
+    on storage.objects for insert to authenticated
+    with check (
+        bucket_id = 'kezlo-workspaces'
+        and (storage.foldername(name))[1] = (select auth.uid()::text)
+    );
+
+drop policy if exists "Users can update their own Kezlo workspace files" on storage.objects;
+create policy "Users can update their own Kezlo workspace files"
+    on storage.objects for update to authenticated
+    using (
+        bucket_id = 'kezlo-workspaces'
+        and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+    with check (
+        bucket_id = 'kezlo-workspaces'
+        and (storage.foldername(name))[1] = (select auth.uid()::text)
+    );
+
+drop policy if exists "Users can delete their own Kezlo workspace files" on storage.objects;
+create policy "Users can delete their own Kezlo workspace files"
+    on storage.objects for delete to authenticated
+    using (
+        bucket_id = 'kezlo-workspaces'
+        and (storage.foldername(name))[1] = (select auth.uid()::text)
+    );

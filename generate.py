@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import random
 
@@ -11,6 +12,9 @@ DATA_DIR = BASE_DIR / "data"
 CUSTOM_DIR = BASE_DIR / "custom_texts"
 PRETRAIN_PATH = DATA_DIR / "pretrain.txt"
 DATASET_PATH = DATA_DIR / "dataset.jsonl"
+VALIDATION_PATH = DATA_DIR / "validation.jsonl"
+TEST_PATH = DATA_DIR / "test.jsonl"
+DATASET_MANIFEST_PATH = DATA_DIR / "dataset_manifest.json"
 
 SYSTEM_PROMPT = (
     "You are Kezlo, a clear, accurate, and helpful AI assistant. "
@@ -154,7 +158,7 @@ def load_knowledge_documents():
     knowledge_dir = BASE_DIR / "knowledge"
     docs = []
     for path in sorted(knowledge_dir.rglob("*")):
-        if not path.is_file() or path.suffix.lower() not in SUPPORTED_SUFFIXES:
+        if not path.is_file() or path.suffix.lower() not in SUPPORTED_SUFFIXES or path.suffix.lower() == ".jsonl":
             continue
         if path.name.lower() == "readme.md":
             continue
@@ -192,16 +196,70 @@ def load_training_examples():
                 print(f"[Generate] Skipping malformed training example at line {line_number}: {exc}")
                 continue
             messages = row.get("messages")
-            if isinstance(messages, list) and any(m.get("role") == "assistant" for m in messages if isinstance(m, dict)):
-                rows.append(row)
+            valid_messages = (
+                isinstance(messages, list)
+                and len(messages) >= 2
+                and all(
+                    isinstance(message, dict)
+                    and message.get("role") in {"system", "user", "assistant"}
+                    and isinstance(message.get("content"), str)
+                    and message["content"].strip()
+                    for message in messages
+                )
+                and any(message.get("role") == "user" for message in messages)
+                and any(message.get("role") == "assistant" for message in messages)
+            )
+            if valid_messages:
+                rows.append({"messages": messages})
     return rows
 
 
+def _canonical_row(row: dict) -> str:
+    return json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _write_jsonl(path: Path, rows: list[dict]) -> str:
+    payload = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(payload, encoding="utf-8", newline="\n")
+    temporary.replace(path)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _split_dataset(rows: list[dict], seed: int, validation_fraction: float, test_fraction: float):
+    if validation_fraction < 0 or test_fraction < 0 or validation_fraction + test_fraction >= 0.5:
+        raise ValueError("validation and test fractions must be non-negative and sum to less than 0.5")
+    unique_rows = {}
+    for row in rows:
+        key = hashlib.sha256(_canonical_row(row).encode("utf-8")).hexdigest()
+        unique_rows.setdefault(key, row)
+    assignments = {"train": [], "validation": [], "test": []}
+    seed_bytes = str(int(seed)).encode("ascii")
+    for key, row in sorted(unique_rows.items()):
+        value = int(hashlib.sha256(seed_bytes + key.encode("ascii")).hexdigest()[:16], 16) / 0xFFFFFFFFFFFFFFFF
+        if value < test_fraction:
+            assignments["test"].append(row)
+        elif value < test_fraction + validation_fraction:
+            assignments["validation"].append(row)
+        else:
+            assignments["train"].append(row)
+    if rows and not assignments["train"]:
+        largest = "test" if len(assignments["test"]) > len(assignments["validation"]) else "validation"
+        assignments["train"].append(assignments[largest].pop())
+    return assignments, len(rows) - len(unique_rows)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Generate Kezlo's fully local training corpus")
-    parser.add_argument("--math-count", type=int, default=300, help="Number of randomized math examples (default: 300)")
-    parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
+    parser = argparse.ArgumentParser(description="Generate Kezlo's reproducible local training corpus")
+    parser.add_argument("--math-count", type=int, default=300, help="Number of randomized math examples")
+    parser.add_argument("--seed", type=int, default=42, help="Deterministic data-generation and split seed")
+    parser.add_argument("--validation-fraction", type=float, default=0.10)
+    parser.add_argument("--test-fraction", type=float, default=0.10)
     args = parser.parse_args()
+    if args.math_count < 0:
+        parser.error("math-count must be non-negative")
+    if args.validation_fraction < 0 or args.test_fraction < 0 or args.validation_fraction + args.test_fraction >= 0.5:
+        parser.error("validation/test fractions must be non-negative and sum to less than 0.5")
 
     rng = random.Random(args.seed)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -213,41 +271,64 @@ def main():
     if custom_docs:
         print(f"[Generate] Loaded {len(custom_docs)} custom text files from '{CUSTOM_DIR}'.")
         pretrain_docs.extend(custom_docs)
-
-    for q, a in CURATED_QA:
-        pretrain_docs.append(f"{q} {a}")
-
     rng.shuffle(pretrain_docs)
     pretrain_text = "\n<|endoftext|>\n".join(pretrain_docs) + "\n<|endoftext|>\n"
-    PRETRAIN_PATH.write_text(pretrain_text, encoding="utf-8", newline="\n")
-    print(f"[Generate] Wrote {len(pretrain_docs)} documents ({len(pretrain_text):,} chars) to '{PRETRAIN_PATH}'.")
+    temporary_pretrain = PRETRAIN_PATH.with_suffix(PRETRAIN_PATH.suffix + ".tmp")
+    temporary_pretrain.write_text(pretrain_text, encoding="utf-8", newline="\n")
+    temporary_pretrain.replace(PRETRAIN_PATH)
+    pretrain_hash = hashlib.sha256(pretrain_text.encode("utf-8")).hexdigest()
+    print(f"[Generate] Wrote {len(pretrain_docs)} reference documents ({len(pretrain_text):,} chars) to '{PRETRAIN_PATH}'.")
 
     sft_rows = []
-    for q, a in CURATED_QA:
+    for question, answer in CURATED_QA:
         sft_rows.append({
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": q},
-                {"role": "assistant", "content": a},
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": answer},
             ]
         })
-
     for turns in MULTI_TURN_CONVERSATIONS:
-        msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
-        for u_text, a_text in turns:
-            msgs.append({"role": "user", "content": u_text})
-            msgs.append({"role": "assistant", "content": a_text})
-        sft_rows.append({"messages": msgs})
-
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        for user_text, assistant_text in turns:
+            messages.append({"role": "user", "content": user_text})
+            messages.append({"role": "assistant", "content": assistant_text})
+        sft_rows.append({"messages": messages})
     sft_rows.extend(load_training_examples())
     sft_rows.extend(generate_math_examples(args.math_count, rng))
 
-    rng.shuffle(sft_rows)
-    with DATASET_PATH.open("w", encoding="utf-8", newline="\n") as f:
-        for row in sft_rows:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-    print(f"[Generate] Wrote {len(sft_rows)} locally authored SFT conversations to '{DATASET_PATH}'.")
+    splits, duplicate_count = _split_dataset(
+        sft_rows, args.seed, args.validation_fraction, args.test_fraction
+    )
+    hashes = {
+        "train": _write_jsonl(DATASET_PATH, splits["train"]),
+        "validation": _write_jsonl(VALIDATION_PATH, splits["validation"]),
+        "test": _write_jsonl(TEST_PATH, splits["test"]),
+    }
+    manifest = {
+        "format": "kezlo-training-data",
+        "version": 2,
+        "seed": int(args.seed),
+        "split_strategy": "sha256(content + seed), deterministic row-level holdout",
+        "fractions": {"validation": args.validation_fraction, "test": args.test_fraction},
+        "counts": {name: len(rows) for name, rows in splits.items()},
+        "duplicates_removed": duplicate_count,
+        "pretraining": {"path": "pretrain.txt", "documents": len(pretrain_docs), "characters": len(pretrain_text), "sha256": pretrain_hash},
+        "files": {
+            "dataset.jsonl": {"rows": len(splits["train"]), "sha256": hashes["train"]},
+            "validation.jsonl": {"rows": len(splits["validation"]), "sha256": hashes["validation"]},
+            "test.jsonl": {"rows": len(splits["test"]), "sha256": hashes["test"]},
+        },
+        "notes": [
+            "Pretraining text is sourced from reference documents and does not include generated SFT answers.",
+            "Validation and test rows are excluded from data/dataset.jsonl.",
+            "Synthetic arithmetic examples are not a substitute for a broad natural-language corpus.",
+        ],
+    }
+    temporary_manifest = DATASET_MANIFEST_PATH.with_suffix(".json.tmp")
+    temporary_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary_manifest.replace(DATASET_MANIFEST_PATH)
+    print(f"[Generate] SFT rows: train={len(splits['train'])}, validation={len(splits['validation'])}, test={len(splits['test'])}; removed duplicates={duplicate_count}.")
     print("[Generate] Offline-only mode: no hosted datasets or AI APIs were contacted.")
 
 if __name__ == "__main__":

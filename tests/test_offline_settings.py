@@ -24,18 +24,41 @@ class OfflineSettingsTests(unittest.TestCase):
         self.assertEqual(train_all.PROFILES["max-local"]["n_head"], 8)
         self.assertEqual(train_all.PROFILES["max-local"]["block_size"], 256)
 
-    def test_full_settings_workspace_has_all_sections(self):
+    def test_settings_menu_has_general_and_connection_only(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="settingsOverlay"', html)
-        for section in ("general", "connection", "data", "about"):
+        for section in ("general", "connection"):
             self.assertIn(f'data-settings-section="{section}"', html)
             self.assertIn(f'data-settings-panel="{section}"', html)
+        self.assertNotIn('data-settings-section="tools"', html)
+        self.assertNotIn('data-settings-section="about"', html)
+        self.assertNotIn('data-settings-section="data"', html)
+        self.assertNotIn('Developer Tools', html)
+        self.assertNotIn('About Kezlo', html)
+        self.assertIn('id="themeSelect"', html)
+        self.assertIn('<option value="system">System</option>', html)
+        self.assertIn('<option value="dark">Dark</option>', html)
+        self.assertIn('<option value="light">Light</option>', html)
 
     def test_html_ids_are_unique(self):
         parser = IdParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
         counts = Counter(parser.ids)
         self.assertEqual([key for key, count in counts.items() if count > 1], [])
+
+    def test_hosted_code_runner_uses_isolated_workers_and_standard_conversation_uuids(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        script = (ROOT / "js/script.js").read_text(encoding="utf-8")
+        runner = (ROOT / "js/code-runner.js").read_text(encoding="utf-8")
+        python_worker = (ROOT / "js/python-worker.js").read_text(encoding="utf-8")
+        javascript_worker = (ROOT / "js/javascript-worker.js").read_text(encoding="utf-8")
+        self.assertIn('src="js/code-runner.js"', html)
+        self.assertIn("crypto.randomUUID()", script)
+        self.assertIn("createUuidV4()", script)
+        self.assertIn("new Worker", runner)
+        self.assertIn("pyodide.mjs", python_worker)
+        self.assertIn("new AsyncFunction", javascript_worker)
+        self.assertIn("microphone=()", (ROOT / "vercel.json").read_text(encoding="utf-8"))
 
     def test_frontend_detects_offline_and_reconnect_events(self):
         script = (ROOT / "js" / "script.js").read_text(encoding="utf-8")

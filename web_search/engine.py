@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 import re
 import xml.etree.ElementTree as ET
 
@@ -16,9 +16,11 @@ MAX_SOURCE_CHARS = 2_100
 
 
 def _google_search_html(query: str):
+    google_query = f"{query} -site:news.google.com"
     candidates = [
-        f"https://www.google.com/search?q={quote_plus(query)}&hl=en&gl=us&num=10",
-        f"https://www.google.com/search?q={quote_plus(query)}&gbv=1&hl=en&gl=us",
+        f"https://www.google.com/search?q={quote_plus(google_query)}&hl=en&gl=us&num=10",
+        f"https://www.google.com/search?q={quote_plus(google_query)}&udm=14&hl=en&gl=us",
+        f"https://www.google.com/search?q={quote_plus(google_query)}&gbv=1&hl=en&gl=us",
     ]
     for url in candidates:
         fetched = fetch_html(url, timeout=7.0)
@@ -29,6 +31,11 @@ def _google_search_html(query: str):
         if "unusual traffic from your computer network" in low or "sorry/index" in low:
             continue
         sources, snippets = extract_google_links_and_results(page_html)
+        sources = [
+            source for source in sources
+            if (urlparse(source.get("url", "")).hostname or "").lower() not in {"news.google.com", "news.googleusercontent.com"}
+        ]
+        sources = _deduplicate_sources(sources)
         ai_blocks, direct_cards = extract_ai_overview_and_snippets(page_html)
         if sources or snippets or ai_blocks or direct_cards:
             return sources, snippets, ai_blocks, direct_cards
@@ -96,8 +103,37 @@ def _build_page_content(query: str, sources: list[dict], snippets: list[str], ai
     return "\n".join(sections).strip()
 
 
+def _is_news_query(query: str) -> bool:
+    return bool(re.search(r"\b(news|headlines|breaking|latest news|news update|news updates|current events)\b", query, re.I))
+
+
+def _deduplicate_sources(sources: list[dict]) -> list[dict]:
+    output = []
+    seen_urls = set()
+    seen_titles = set()
+    for source in sources:
+        url = str(source.get("url", "")).strip()
+        title = re.sub(r"\W+", " ", clean_text(source.get("title", "")).lower()).strip()
+        if not url:
+            continue
+        canonical = url.split("#", 1)[0].rstrip("/")
+        if canonical in seen_urls or (title and title in seen_titles):
+            continue
+        seen_urls.add(canonical)
+        if title:
+            seen_titles.add(title)
+        output.append(source)
+    return output
+
+
 def search_google_web(query: str):
     sources, snippets, ai_blocks, direct_cards = _google_search_html(query)
+    if not _is_news_query(query):
+        sources = [
+            source for source in sources
+            if (urlparse(source.get("url", "")).hostname or "").lower() not in {"news.google.com", "news.googleusercontent.com"}
+        ]
+    sources = _deduplicate_sources(sources)
     if not sources and not snippets and not ai_blocks and not direct_cards:
         return None
 
@@ -143,7 +179,7 @@ def search_google_news_rss(query: str):
         return None
 
     sources = []
-    for item in root.findall(".//item")[:MAX_SOURCES]:
+    for item in root.findall(".//item"):
         title = clean_text(item.findtext("title", default=""))
         link = clean_text(item.findtext("link", default=""))
         source_node = item.find("source")
@@ -153,6 +189,7 @@ def search_google_news_rss(query: str):
             domain = (urlparse(link).hostname or publisher or "news.google.com").removeprefix("www.")
             sources.append({"title": title[:120], "domain": domain, "url": link, "snippet": ""})
 
+    sources = _deduplicate_sources(sources)[:MAX_SOURCES]
     if not sources:
         return None
     enriched = _enrich_sources(sources)
@@ -186,11 +223,13 @@ def web_scavenge(query: str):
     if result and result.get("content"):
         return result
 
-    news_result = search_google_news_rss(clean_query)
-    if news_result and news_result.get("content"):
-        return news_result
+    if _is_news_query(clean_query):
+        news_result = search_google_news_rss(clean_query)
+        if news_result and news_result.get("content"):
+            return news_result
 
-    search_url = f"https://www.google.com/search?q={quote_plus(clean_query)}&hl=en&gl=us"
+    fallback_query = clean_query if _is_news_query(clean_query) else f"{clean_query} -site:news.google.com"
+    search_url = f"https://www.google.com/search?q={quote_plus(fallback_query)}&udm=14&hl=en&gl=us"
     return {
         "title": "No Matching Results",
         "domain": "google.com",

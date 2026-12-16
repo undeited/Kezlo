@@ -4,10 +4,25 @@
     if (window.__KEZLO_SCRIPT_LOADED__) return;
     window.__KEZLO_SCRIPT_LOADED__ = true;
 
+    document.addEventListener('click', event => {
+        const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        if (link && link.target && link.target.toLowerCase() !== '_self') link.target = '_self';
+    }, true);
+
+    const enforceSingleTabLinks = () => {
+        document.querySelectorAll('a[target]').forEach(link => {
+            if (link.target.toLowerCase() !== '_self') link.target = '_self';
+        });
+    };
+
+    enforceSingleTabLinks();
+    new MutationObserver(enforceSingleTabLinks).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['target'] });
+
     const STORAGE_KEYS = {
         LOCAL_SESSIONS: 'kezlo_local_sessions',
         ACTIVE_SESSION_ID: 'kezlo_active_session_id',
-        USER_AVATAR: 'kezlo_user_avatar'
+        USER_AVATAR: 'kezlo_user_avatar',
+        THEME: 'kezlo_theme'
     };
 
     const LEGACY_STORAGE_KEY_MIGRATIONS = [
@@ -50,7 +65,21 @@
     let pendingChatImageDataUrl = '';
     let pendingChatImageName = '';
 
+    const RESERVED_USERNAMES = new Set([
+        'admin', 'administrator', 'root', 'system', 'support', 'moderator', 'mod',
+        'staff', 'owner', 'superuser', 'service', 'security', 'official', 'kezlo',
+        'api', 'webmaster', 'null', 'undefined', 'administrator', 'operator',
+        'sysadmin', 'helpdesk', 'billing', 'contact', 'abuse', 'postmaster'
+    ]);
+
+    function isReservedUsername(username) {
+        const normalized = String(username || '').trim().toLowerCase();
+        if (RESERVED_USERNAMES.has(normalized)) return true;
+        return /^(admin|administrator|root|system|support|moderator|mod|staff|owner|superuser|service|security|official|kezlo|api|webmaster|operator|sysadmin|helpdesk|billing|contact|abuse|postmaster)(?:[0-9]+|[_.-].*)$/.test(normalized);
+    }
+
     const COPY_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+    const DOWNLOAD_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg>';
     const CHECK_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
     const EDIT_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
     const REGEN_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
@@ -177,6 +206,17 @@
             popover.appendChild(searchItem);
         }
 
+        let cloneItem = document.getElementById('cloneWebsiteMenuItem');
+        if (!cloneItem) {
+            cloneItem = document.createElement('button');
+            cloneItem.type = 'button';
+            cloneItem.id = 'cloneWebsiteMenuItem';
+            cloneItem.className = 'plus-menu-item';
+            cloneItem.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 9h18M8 4v5"></path><path d="m8 15 2 2 5-5"></path></svg><span>Clone Website</span>';
+            popover.appendChild(cloneItem);
+        }
+        ensureCloneWebsiteDialog();
+
         let pill = document.getElementById('activeToolPill') || leftGroup.querySelector('.active-tool-pill');
         if (!pill) {
             pill = document.createElement('button');
@@ -187,6 +227,61 @@
             pill.title = 'Disable Web Search';
             pill.innerHTML = `${GLOBE_ICON_SVG}<span>Web Search</span><span class="pill-close-icon">${CLOSE_SMALL_SVG}</span>`;
             leftGroup.appendChild(pill);
+        }
+    }
+
+    function ensureCloneWebsiteDialog() {
+        if (document.getElementById('cloneWebsiteDialog')) return;
+        const dialog = document.createElement('div');
+        dialog.id = 'cloneWebsiteDialog';
+        dialog.className = 'clone-website-overlay';
+        dialog.hidden = true;
+        dialog.innerHTML = `<section class="clone-website-panel" role="dialog" aria-modal="true" aria-labelledby="cloneWebsiteTitle"><header><div><h2 id="cloneWebsiteTitle">Clone Website</h2><p>Export a public website into a downloadable ZIP.</p></div><button type="button" class="clone-close-btn" id="cloneWebsiteClose" aria-label="Close">×</button></header><label for="cloneWebsiteUrl">Website URL</label><input id="cloneWebsiteUrl" type="url" placeholder="https://example.com" autocomplete="url"><label for="cloneWebsiteMode">Cloning mode</label><select id="cloneWebsiteMode"><option value="hosted">Standard hosted scan</option><option value="browser">Full browser capture (local Chromium)</option></select><label class="clone-consent"><input id="cloneWebsiteConsent" type="checkbox"><span>I own this website or have permission to download and reproduce its public files.</span></label><p class="clone-website-note">Browser capture renders pages, executes JavaScript, records public GET/HEAD network responses, scrolls for lazy-loaded assets, and follows same-site links. Full browser capture requires local Chromium; Vercel uses the bounded hosted scan. Neither mode can copy server-side code, databases, secrets, private/authenticated pages, or inaccessible resources.</p><div id="cloneWebsiteStatus" class="clone-website-status" aria-live="polite"></div><button type="button" id="cloneWebsiteStart" class="clone-start-btn">Download website ZIP</button></section>`;
+        document.body.appendChild(dialog);
+    }
+
+    async function runWebsiteClone() {
+        const urlInput = document.getElementById('cloneWebsiteUrl');
+        const consent = document.getElementById('cloneWebsiteConsent');
+        const status = document.getElementById('cloneWebsiteStatus');
+        const start = document.getElementById('cloneWebsiteStart');
+        const url = urlInput?.value.trim() || '';
+        if (!/^https?:\/\//i.test(url)) {
+            status.textContent = 'Enter a complete URL beginning with https:// or http://.';
+            return;
+        }
+        if (!consent?.checked) {
+            status.textContent = 'Confirm that you own the website or have permission to export it.';
+            return;
+        }
+        start.disabled = true;
+        status.textContent = document.getElementById('cloneWebsiteMode')?.value === 'browser' ? 'Launching Chromium, rendering pages, and capturing public network resources…' : 'Scanning page links, stylesheets, and script URLs, then downloading discovered public files…';
+        try {
+            const response = await fetch(settingsEndpoint('/kezloapi/v1/clone-website'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, mode: document.getElementById('cloneWebsiteMode')?.value || 'hosted' })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok || !result.zip_base64) throw new Error(result.error || 'Website export failed.');
+            const binary = atob(result.zip_base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            const blob = new Blob([bytes], { type: 'application/zip' });
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = objectUrl;
+            link.download = result.filename || 'website-clone.zip';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+            const warningText = result.warnings?.length ? ` ${result.warnings.length} files/pages were skipped or could not be read.` : '';
+            status.textContent = `ZIP downloaded: ${result.files} files across ${result.pages || 1} page(s) and ${result.hosts || 1} host(s) (${(result.bytes / 1048576).toFixed(2)} MB).${warningText}`;
+        } catch (error) {
+            status.textContent = error.message || 'Website export failed.';
+        } finally {
+            start.disabled = false;
         }
     }
 
@@ -511,6 +606,52 @@
         return null;
     }
 
+    function isWeatherQuestion(input) {
+        return /\b(weather|forecast|temperature|temps?|rainfall|snowfall|wind speed|humidity|chance of rain)\b/i.test(String(input || ''));
+    }
+
+    function extractWeatherLocation(input) {
+        const value = String(input || '').trim();
+        const match = value.match(/\b(?:weather|forecast|temperature|temp|rain|snow|wind|humidity)\b[\s\S]{0,55}?\b(?:in|for|at|near)\s+(.+?)(?=[?!]|$)/i);
+        if (match) return match[1].replace(/\b(?:right now|currently|today|tonight|tomorrow)\b/ig, '').replace(/[?.!,;]+$/, '').trim();
+        const cityFirst = value.match(/\b(?:in|for|at|near)\s+([A-Za-z][A-Za-z .'-]{1,70}(?:,\s*[A-Za-z]{2,}|\s+[A-Z]{2})?)(?:[?.!,;]|$)/);
+        return cityFirst ? cityFirst[1].trim() : '';
+    }
+
+    async function searchWeather(location) {
+        const endpoint = window.location.protocol === 'file:'
+            ? 'http://127.0.0.1:8000/kezloapi/v1/weather'
+            : '/kezloapi/v1/weather';
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 22000);
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ location }),
+                signal: controller.signal
+            });
+            const payload = await response.json().catch(() => ({}));
+            return response.ok ? payload : { ok: false, error: payload.error || `Weather lookup failed (${response.status}).` };
+        } catch (error) {
+            return { ok: false, error: error?.name === 'AbortError' ? 'Weather.com did not respond in time.' : 'Weather.com could not be reached.' };
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
+    }
+
+    function formatWeatherResult(result) {
+        const lines = [`## Current weather${result.location ? ` in ${result.location}` : ''}`];
+        if (result.temperature) lines.push(`**Temperature:** ${result.temperature}`);
+        if (result.condition) lines.push(`**Conditions:** ${result.condition}`);
+        if (result.feels_like) lines.push(`**Feels like:** ${result.feels_like}`);
+        if (result.humidity) lines.push(`**Humidity:** ${result.humidity}`);
+        if (result.wind) lines.push(`**Wind:** ${result.wind}`);
+        if (result.observed_at) lines.push(`**Updated:** ${result.observed_at}`);
+        lines.push('', 'Source: [Weather.com](' + result.url + ')');
+        return lines.join('\n');
+    }
+
     function isLikelyFactualQuestion(input) {
         const cleaned = input.trim().toLowerCase();
         if (cleaned.length < 6) return false;
@@ -563,26 +704,121 @@
         return `${systemHeader}${contextBlock}${turns.join('')}Kezlo:`;
     }
 
+    function createUuidV4() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+            throw new Error('Secure UUID generation is unavailable in this browser.');
+        }
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
     function getKezloWorkspaceId() {
         const key = 'kezlo_tools_workspace_id';
         try {
             let current = sessionStorage.getItem(key);
             if (!current || !/^[a-f0-9-]{36}$/i.test(current)) {
-                current = (window.crypto && typeof window.crypto.randomUUID === 'function')
-                    ? window.crypto.randomUUID()
-                    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-                        const random = Math.random() * 16 | 0;
-                        return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
-                    });
+                current = createUuidV4();
                 sessionStorage.setItem(key, current);
             }
             return current;
         } catch (_) {
-            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-                const random = Math.random() * 16 | 0;
-                return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
-            });
+            return createUuidV4();
         }
+    }
+
+    async function listSupabaseWorkspaceFiles() {
+        const client = getSupabaseClient();
+        const userId = supabaseSession?.user?.id || currentUser?.id;
+        if (!client || !userId || !isAuthenticated()) {
+            throw new Error('Sign in to access your private cloud workspace.');
+        }
+        const basePath = `${userId}/${getKezloWorkspaceId()}`;
+        const bucket = client.storage.from('kezlo-workspaces');
+        const files = [];
+        const visit = async (folderPath) => {
+            const { data, error } = await bucket.list(folderPath, {
+                limit: 100,
+                sortBy: { column: 'name', order: 'asc' }
+            });
+            if (error) throw error;
+            for (const entry of data || []) {
+                const objectPath = `${folderPath}/${entry.name}`;
+                if (entry.id === null && !entry.metadata) {
+                    await visit(objectPath);
+                } else {
+                    files.push({
+                        path: objectPath.slice(basePath.length + 1),
+                        bytes: Number(entry.metadata?.size || 0)
+                    });
+                }
+            }
+        };
+        await visit(basePath);
+        return { files, file_count: files.length };
+    }
+
+    async function saveWorkspaceFilesToSupabase(files) {
+        const client = getSupabaseClient();
+        const userId = supabaseSession?.user?.id || currentUser?.id;
+        if (!client || !userId || !isAuthenticated()) {
+            throw new Error('Sign in to save files to your private cloud workspace.');
+        }
+        if (!Array.isArray(files) || !files.length || files.length > 50) {
+            throw new Error('Provide between 1 and 50 project files.');
+        }
+        const basePath = `${userId}/${getKezloWorkspaceId()}`;
+        const bucket = client.storage.from('kezlo-workspaces');
+        const seen = new Set();
+        let totalBytes = 0;
+        const prepared = files.map((item) => {
+            const filePath = String(item?.path || '').replaceAll('\\', '/').trim();
+            const parts = filePath.split('/');
+            const content = item?.content;
+            if (!filePath || filePath.length > 180 || filePath.startsWith('/') || parts.some((part) => !part || part === '.' || part === '..' || part.startsWith('.') || !/^[A-Za-z0-9_.-]+$/.test(part))) {
+                throw new Error('Use a safe relative filename inside the cloud workspace.');
+            }
+            if (seen.has(filePath)) throw new Error(`Duplicate project file path: ${filePath}.`);
+            if (typeof content !== 'string') throw new Error(`File content for ${filePath} must be text.`);
+            const bytes = new TextEncoder().encode(content).length;
+            if (bytes > 100 * 1024) throw new Error(`${filePath} exceeds the 100 KB per-file limit.`);
+            totalBytes += bytes;
+            seen.add(filePath);
+            return { path: filePath, content, bytes };
+        });
+        if (totalBytes > 2 * 1024 * 1024) throw new Error('The combined cloud workspace files exceed 2 MB.');
+        const current = await listSupabaseWorkspaceFiles();
+        const existing = new Map(current.files.map((file) => [file.path, file.bytes]));
+        const resultingCount = new Set([...existing.keys(), ...prepared.map((file) => file.path)]).size;
+        if (resultingCount > 50) throw new Error('A cloud workspace can contain at most 50 files.');
+        let resultingBytes = current.files.reduce((sum, file) => sum + file.bytes, 0);
+        for (const file of prepared) resultingBytes += file.bytes - (existing.get(file.path) || 0);
+        if (resultingBytes > 2 * 1024 * 1024) throw new Error('The total cloud workspace size cannot exceed 2 MB.');
+
+        const created = [];
+        for (const file of prepared) {
+            const objectPath = `${basePath}/${file.path}`;
+            const { error } = await bucket.upload(
+                objectPath,
+                new Blob([file.content], { type: 'text/plain; charset=utf-8' }),
+                { upsert: true, contentType: 'text/plain; charset=utf-8' }
+            );
+            if (error) throw error;
+            created.push({ path: file.path, bytes: file.bytes });
+        }
+        return {
+            ok: true,
+            storage: 'supabase',
+            created_files: created,
+            file_count: created.length,
+            note: 'Files were saved to this account’s private Supabase workspace.'
+        };
     }
 
     function classifyKezloToolIntent(text) {
@@ -609,6 +845,9 @@
     }
 
     async function callKezloTools(path, payload) {
+        if (path === '/kezloapi/v1/tools/files/create' && isAuthenticated()) {
+            return saveWorkspaceFilesToSupabase(payload?.files || []);
+        }
         const apiUrl = window.location.protocol === 'file:'
             ? `http://127.0.0.1:8000${path}`
             : path;
@@ -671,25 +910,37 @@
                     lines.push('', 'The code was not run because the available checks reported an error.');
                 } else {
                     const preview = String(intent.code || '').slice(0, 500);
-                    const approved = window.confirm(
-                        `Kezlo is asking permission to run this ${result.language} program locally.\n\n` +
-                        `File: ${result.filename}\n\n${preview}${intent.code.length > 500 ? '\n…' : ''}\n\n` +
-                        `Warning: this is not a secure sandbox. The program runs with your account's normal permissions and may access files or network resources available to your computer. Only run code you understand and trust.\n\nRun it now?`
-                    );
-                    if (approved) {
+                    const hostname = String(window.location.hostname || '').toLowerCase();
+                    const isLocalApp = window.location.protocol === 'file:' ||
+                        hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+                    const normalizedLanguage = String(intent.language || '').toLowerCase();
+                    const browserLanguage = ['python', 'py', 'python3', 'javascript', 'js', 'mjs', 'cjs', 'node'].includes(normalizedLanguage);
+                    const browserRunner = !isLocalApp && browserLanguage;
+                    const confirmation = browserRunner
+                        ? `Run this ${result.language} code in Kezlo's browser worker?\n\nFile: ${result.filename}\n\n${preview}${intent.code.length > 500 ? '\n…' : ''}\n\nThe worker is separate from the page and has no access to your device files or terminal. Common network APIs are blocked, but this is lightweight browser isolation, not a hardened security sandbox. Continue?`
+                        : `Kezlo is asking permission to run this ${result.language} program on this computer.\n\nFile: ${result.filename}\n\n${preview}${intent.code.length > 500 ? '\n…' : ''}\n\nThe program will run with your account's normal permissions and may access local files or network resources. Only run code you understand and trust.\n\nRun it now?`;
+                    if (browserRunner && !window.KezloCodeRunner) {
+                        lines.push('', 'The browser code runner did not load. Refresh the page and try again.');
+                    } else if (!isLocalApp && !browserRunner) {
+                        lines.push('', `Hosted execution currently supports Python and JavaScript. The ${result.language} code was reviewed but not run.`);
+                    } else if (window.confirm(confirmation)) {
                         try {
-                            const execution = await callKezloTools('/kezloapi/v1/tools/execute', {
-                                code: intent.code,
-                                language: intent.language,
-                                filename: result.filename
-                            });
-                            lines.push('', '### Local run result');
+                            const execution = browserRunner
+                                ? await window.KezloCodeRunner.run(intent.code, normalizedLanguage)
+                                : await callKezloTools('/kezloapi/v1/tools/execute', {
+                                    code: intent.code,
+                                    language: intent.language,
+                                    filename: result.filename
+                                });
+                            lines.push('', browserRunner ? '### Browser code run result' : '### Local run result');
+                            lines.push(`**Runner:** ${browserRunner ? (normalizedLanguage === 'python' || normalizedLanguage === 'py' || normalizedLanguage === 'python3' ? 'Pyodide in a Web Worker' : 'JavaScript Web Worker') : 'Local runtime'}`);
                             lines.push(`**Exit code:** ${execution.exit_code === null ? 'Timed out' : execution.exit_code}`);
                             lines.push(`**Duration:** ${execution.duration_ms} ms`);
                             if (execution.stdout) lines.push('**Output**\n```text\n' + execution.stdout.trimEnd() + '\n```');
                             if (execution.stderr) lines.push('**Errors**\n```text\n' + execution.stderr.trimEnd() + '\n```');
+                            if (execution.output_truncated) lines.push('Output was shortened to keep the conversation responsive.');
                         } catch (error) {
-                            lines.push('', `**Could not run locally:** ${error?.message || 'Local execution is unavailable.'}`);
+                            lines.push('', `**Could not run code:** ${error?.message || 'The runner is unavailable.'}`);
                         }
                     } else {
                         lines.push('', 'Execution cancelled. No program was started.');
@@ -701,37 +952,6 @@
             return { text, sources: [] };
         }
         return null;
-    }
-
-    async function loadKezloToolsStatus() {
-        const apiUrl = window.location.protocol === 'file:'
-            ? 'http://127.0.0.1:8000/kezloapi/v1/tools/status'
-            : '/kezloapi/v1/tools/status';
-        const statusEl = document.getElementById('toolsRunnerStatus');
-        const descriptionEl = document.getElementById('toolsRunnerDescription');
-        const detailsEl = document.getElementById('toolsRunnerDetails');
-        if (!statusEl || !descriptionEl || !detailsEl) return;
-        statusEl.className = 'connection-status-pill checking';
-        statusEl.innerHTML = '<span class="connection-status-dot"></span>Checking';
-        try {
-            const response = await fetch(apiUrl, { cache: 'no-store' });
-            const data = await response.json();
-            const ready = Boolean(data.command_execution_enabled);
-            statusEl.className = `connection-status-pill ${ready ? 'online' : 'offline'}`;
-            statusEl.innerHTML = `<span class="connection-status-dot"></span>${ready ? 'Ready' : 'Unavailable'}`;
-            descriptionEl.textContent = ready
-                ? 'Local code execution is ready. Each run asks you first.'
-                : 'Code review and planning are available; local execution is not enabled here.';
-            const runtimes = Array.isArray(data.available_runtimes) && data.available_runtimes.length
-                ? `Detected runtimes: ${data.available_runtimes.join(', ')}. `
-                : 'No supported runtimes were detected yet. ';
-            detailsEl.textContent = runtimes + (data.reason || 'Local runner status loaded.') + (data.warning ? ` ${data.warning}` : '');
-        } catch (_) {
-            statusEl.className = 'connection-status-pill offline';
-            statusEl.innerHTML = '<span class="connection-status-dot"></span>Offline';
-            descriptionEl.textContent = 'Could not reach KezloAPI.';
-            detailsEl.textContent = 'Start Kezlo locally and check the connection.';
-        }
     }
 
     async function getKezloResponse(messages, onToken, options = {}) {
@@ -750,6 +970,30 @@
         const explicitSearch = Boolean(options.forceWebSearch) || webSearchEnabled;
         const cleanedQuery = lastUserMsg.trim();
         const internetUnavailable = internetConnection.state === 'offline' || navigator.onLine === false;
+
+        if (isWeatherQuestion(cleanedQuery)) {
+            const location = extractWeatherLocation(cleanedQuery);
+            if (!location) {
+                const message = 'Which city or ZIP code should I check on Weather.com?';
+                onToken(message);
+                return { text: message, sources: [] };
+            }
+            if (internetUnavailable) {
+                const message = 'Weather.com needs an internet connection. Reconnect and ask again.';
+                onToken(message);
+                return { text: message, sources: [] };
+            }
+            onToken(`Checking Weather.com for ${location}...`);
+            const weather = await searchWeather(location);
+            if (weather?.ok) {
+                const text = formatWeatherResult(weather);
+                onToken(text);
+                return { text, sources: weather.url ? [{ title: 'Weather.com', domain: 'weather.com', url: weather.url }] : [] };
+            }
+            const message = `I couldn't read current conditions from Weather.com for ${location}. ${weather?.error || 'The page may be blocking automated requests or loading its weather data with JavaScript.'}`;
+            onToken(message);
+            return { text: message, sources: weather?.url ? [{ title: 'Weather.com', domain: 'weather.com', url: weather.url }] : [] };
+        }
 
         if (!explicitSearch) {
             const mathAnswer = trySolveMath(cleanedQuery);
@@ -1080,6 +1324,9 @@
         if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(cleanUsername)) {
             throw new Error('Username must be 3–24 characters and use only letters, numbers, _, ., or -.');
         }
+        if (mode === 'signup' && isReservedUsername(cleanUsername)) {
+            throw new Error('That username is reserved and cannot be registered.');
+        }
         if (String(password || '').length < 8) {
             throw new Error('Password must be at least 8 characters.');
         }
@@ -1319,7 +1566,7 @@
         html = html.replace(/```([a-zA-Z0-9_+#.-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
             const language = /^[a-zA-Z0-9_+#.-]{0,30}$/.test(lang) ? lang : '';
             const langLabel = language ? `<span class="code-lang">${language}</span>` : '<span class="code-lang">code</span>';
-            return `<div class="code-block"><div class="code-header">${langLabel}<div class="code-actions"><button type="button" class="save-code-file-btn" title="Save this code as a workspace file">Save file</button><button type="button" class="copy-code-btn" title="Copy code" aria-label="Copy code">${COPY_ICON_SVG}</button></div></div><pre><code>${code}</code></pre></div>`;
+            return `<div class="code-block"><div class="code-header">${langLabel}<div class="code-actions"><button type="button" class="save-code-file-btn" title="Save this code in the Kezlo workspace">Save file</button><button type="button" class="download-code-btn" title="Download file to your device" aria-label="Download file">${DOWNLOAD_ICON_SVG}</button><button type="button" class="copy-code-btn" title="Copy code" aria-label="Copy code">${COPY_ICON_SVG}</button></div></div><pre><code>${code}</code></pre></div>`;
         });
         html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
         html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -1347,7 +1594,7 @@
 
     function createNewSession(initialTitle = 'New Chat') {
         const newSession = {
-            id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            id: createUuidV4(),
             title: initialTitle,
             messages: [],
             updatedAt: new Date().toISOString()
@@ -1858,9 +2105,56 @@
         reader.readAsDataURL(file);
     }
 
+
+    function applyTheme(theme, persist = true) {
+        const value = ['dark', 'light', 'system'].includes(theme) ? theme : 'system';
+        document.documentElement.dataset.theme = value;
+        const select = document.getElementById('themeSelect');
+        if (select && select.value !== value) select.value = value;
+        if (persist) {
+            try {
+                localStorage.setItem(STORAGE_KEYS.THEME, value);
+            } catch (_) {
+            }
+        }
+    }
+
+    function initializeTheme() {
+        let savedTheme = 'system';
+        try {
+            savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || 'system';
+        } catch (_) {
+        }
+        applyTheme(savedTheme, false);
+        const select = document.getElementById('themeSelect');
+        if (select && !select.dataset.bound) {
+            select.dataset.bound = 'true';
+            select.addEventListener('change', () => applyTheme(select.value));
+        }
+    }
+
+    function downloadCodeBlockToDevice(button) {
+        const block = button.closest('.code-block');
+        const codeElement = block?.querySelector('pre code');
+        if (!codeElement) return;
+        const language = block.querySelector('.code-lang')?.textContent || 'text';
+        const filename = defaultCodeFilename(language);
+        const blob = new Blob([codeElement.textContent || ''], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.hidden = true;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showNetworkToast(`Downloading ${filename}.`);
+    }
+
     function defaultCodeFilename(language) {
         const extensions = {
-            python: 'py', py: 'py', javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts',
+            python: 'py', py: 'py', python3: 'py', javascript: 'js', js: 'js', mjs: 'mjs', cjs: 'cjs', node: 'js', typescript: 'ts', ts: 'ts',
             tsx: 'tsx', jsx: 'jsx', html: 'html', css: 'css', json: 'json', sql: 'sql',
             java: 'java', swift: 'swift', c: 'c', cpp: 'cpp', 'c++': 'cpp', csharp: 'cs',
             'c#': 'cs', rust: 'rs', go: 'go', ruby: 'rb', php: 'php', bash: 'sh', shell: 'sh',
@@ -1884,20 +2178,26 @@
         }
         try {
             const workspaceId = getKezloWorkspaceId();
-            const listUrl = window.location.protocol === 'file:'
-                ? `http://127.0.0.1:8000/kezloapi/v1/tools/files?workspace_id=${encodeURIComponent(workspaceId)}`
-                : `/kezloapi/v1/tools/files?workspace_id=${encodeURIComponent(workspaceId)}`;
-            const listResponse = await fetch(listUrl, { cache: 'no-store' });
-            if (listResponse.ok) {
-                const listing = await listResponse.json();
-                if (Array.isArray(listing.files) && listing.files.some((item) => item.path === filename)) {
-                    if (!window.confirm(`${filename} already exists in this workspace. Replace it?`)) return;
-                }
+            let listing = null;
+            if (isAuthenticated()) {
+                listing = await listSupabaseWorkspaceFiles();
+            } else {
+                const listUrl = window.location.protocol === 'file:'
+                    ? `http://127.0.0.1:8000/kezloapi/v1/tools/files?workspace_id=${encodeURIComponent(workspaceId)}`
+                    : `/kezloapi/v1/tools/files?workspace_id=${encodeURIComponent(workspaceId)}`;
+                const listResponse = await fetch(listUrl, { cache: 'no-store' });
+                if (listResponse.ok) listing = await listResponse.json();
+            }
+            if (Array.isArray(listing?.files) && listing.files.some((item) => item.path === filename)) {
+                if (!window.confirm(`${filename} already exists in this workspace. Replace it?`)) return;
             }
             const result = await callKezloTools('/kezloapi/v1/tools/files/create', {
                 files: [{ path: filename, content: codeElement.textContent || '' }]
             });
-            showNetworkToast(`Saved ${result.created_files?.[0]?.path || filename} in your Kezlo workspace.`);
+            const destination = result.storage === 'supabase'
+                ? 'your private Supabase cloud workspace'
+                : 'your temporary Kezlo workspace';
+            showNetworkToast(`Saved ${result.created_files?.[0]?.path || filename} to ${destination}.`);
             const oldText = button.textContent;
             button.textContent = 'Saved';
             window.setTimeout(() => { if (button.isConnected) button.textContent = oldText; }, 1500);
@@ -1998,8 +2298,8 @@
             serverDescription.textContent = localServer === 'checking'
                 ? 'Checking the local Kezlo server…'
                 : serverOnline
-                    ? 'KezloAPI is reachable on this device.'
-                    : 'The local server cannot be reached. Start it with python server.py.';
+                    ? 'Kezlo’s application service is reachable.'
+                    : 'Kezlo could not reach its application service. Check your connection and try again.';
         }
         if (lastChecked) {
             lastChecked.textContent = internetConnection.checkedAt
@@ -2007,11 +2307,6 @@
                 : 'Last checked: not yet';
         }
 
-        const modelLabel = document.getElementById('settingsModelArchitecture');
-        if (modelLabel && payload.model) {
-            const m = payload.model;
-            modelLabel.textContent = `${m.parameters ? Number(m.parameters).toLocaleString() + ' parameters · ' : ''}${m.n_layer || '?'} layers · ${m.n_embd || '?'} dimensions`;
-        }
     }
 
     async function checkInternetConnectivity(options = {}) {
@@ -2087,7 +2382,7 @@
     }
 
     function setSettingsSection(sectionName) {
-        const valid = ['general', 'connection', 'data', 'tools', 'about'];
+        const valid = ['general', 'connection'];
         const section = valid.includes(sectionName) ? sectionName : 'general';
         document.querySelectorAll('[data-settings-section]').forEach((button) => {
             const active = button.dataset.settingsSection === section;
@@ -2100,7 +2395,6 @@
             panel.hidden = !active;
             panel.classList.toggle('active', active);
         });
-        if (section === 'tools') loadKezloToolsStatus();
     }
 
     function initConnectivityMonitoring() {
@@ -2126,6 +2420,7 @@
 
     function initKezloApp() {
         injectDynamicStyles();
+        initializeTheme();
         ensureWebSearchToolUI();
         closeAuthModal();
         closeConfirmModal();
@@ -2308,10 +2603,6 @@
                 checkInternetConnectivity();
                 return;
             }
-            if (target.closest('#refreshToolsStatusBtn')) {
-                loadKezloToolsStatus();
-                return;
-            }
             if (target.closest('#settingsMenuBtn') || target.closest('.sidebar-settings-btn')) {
                 const btn = target.closest('#settingsMenuBtn') || target.closest('.sidebar-settings-btn');
                 btn?.classList.add('open');
@@ -2324,6 +2615,25 @@
                 const willOpen = popover ? popover.hidden : false;
                 setPopoverOpen(popover, willOpen);
                 if (btn) btn.classList.toggle('open', willOpen);
+                return;
+            }
+            if (target.closest('#cloneWebsiteMenuItem')) {
+                const popover = document.getElementById('plusPopoverMenu');
+                if (popover) setPopoverOpen(popover, false);
+                const dialog = document.getElementById('cloneWebsiteDialog');
+                if (dialog) {
+                    dialog.hidden = false;
+                    document.getElementById('cloneWebsiteUrl')?.focus();
+                }
+                return;
+            }
+            if (target.closest('#cloneWebsiteClose') || target.id === 'cloneWebsiteDialog') {
+                const dialog = document.getElementById('cloneWebsiteDialog');
+                if (dialog) dialog.hidden = true;
+                return;
+            }
+            if (target.closest('#cloneWebsiteStart')) {
+                runWebsiteClone();
                 return;
             }
             if (target.closest('#webSearchMenuItem')) {
@@ -2340,6 +2650,10 @@
                 const preview = document.getElementById('chatImagePreview');
                 if (preview) { preview.hidden = true; preview.innerHTML = ''; }
                 updateSendButtonState();
+                return;
+            }
+            if (target.closest('.download-code-btn')) {
+                downloadCodeBlockToDevice(target.closest('.download-code-btn'));
                 return;
             }
             if (target.closest('.save-code-file-btn')) {

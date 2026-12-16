@@ -13,10 +13,13 @@ from kezloapi.tools import KezloTools, ToolError
 class KezloToolsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.workspace_env = patch.dict(os.environ, {"KEZLO_WORKSPACE_DIR": str(Path(self.tmp.name) / "workspaces")})
+        self.workspace_env.start()
         self.tools = KezloTools(Path(self.tmp.name))
         self.workspace_id = "6db81326-774e-4a75-9365-4ca579a7f1c0"
 
     def tearDown(self):
+        self.workspace_env.stop()
         self.tmp.cleanup()
 
     def local_runner_env(self, **extra):

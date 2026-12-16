@@ -16,6 +16,7 @@ from urllib.error import URLError, HTTPError
 from web_search import web_scavenge
 from kezloapi import KezloAPI
 from kezloapi.tools import ToolError
+from supabase_storage import prepare_runtime_assets
 
 try:
     import torch
@@ -34,7 +35,8 @@ def inference_no_grad():
     return lambda function: function
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+RUNTIME_ASSET_ROOT = prepare_runtime_assets(BASE_DIR)
+DATA_DIR = RUNTIME_ASSET_ROOT / "data"
 BRAIN_PATH = DATA_DIR / "brain.json"
 TOKENIZER_PATH = DATA_DIR / "tokenizer.json"
 
@@ -457,7 +459,7 @@ class KezloRuntime:
                 break
 
 RUNTIME = KezloRuntime()
-KEZLO_API = KezloAPI(RUNTIME, BASE_DIR)
+KEZLO_API = KezloAPI(RUNTIME, BASE_DIR, asset_root=RUNTIME_ASSET_ROOT)
 
 class KezloHTTPHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -466,20 +468,45 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         print(f"[HTTP] {self.address_string()} - {format % args}")
 
+    def _cors_origin(self):
+        origin = self.headers.get("Origin", "").strip()
+        if not origin:
+            return None
+        if origin == "null" and not os.environ.get("VERCEL"):
+            return origin
+        try:
+            parsed = urlsplit(origin)
+        except ValueError:
+            return None
+        request_host = self.headers.get("Host", "").strip().lower()
+        if parsed.scheme in {"http", "https"} and parsed.netloc.lower() == request_host:
+            return origin
+        if not os.environ.get("VERCEL") and parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+            return origin
+        return None
+
     def send_json(self, status: int, payload: dict):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        allowed_origin = self._cors_origin()
+        if allowed_origin:
+            self.send_header("Access-Control-Allow-Origin", allowed_origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        allowed_origin = self._cors_origin()
+        if allowed_origin:
+            self.send_header("Access-Control-Allow-Origin", allowed_origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
     def _is_hidden_path(self, path: str) -> bool:
@@ -505,11 +532,14 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
             self.send_error(404, "Not found")
             return
         if parsed.path in {"/api/v1/health", "/kezloapi/v1/health"}:
-            RUNTIME.reload_if_needed()
-            health = KEZLO_API.health()
-            health["account_backend"] = "supabase-client"
-            health["model"] = get_model_details()
-            self.send_json(200, health)
+            if os.environ.get("VERCEL"):
+                self.send_json(200, {"status": "ok"})
+            else:
+                RUNTIME.reload_if_needed()
+                health = KEZLO_API.health()
+                health["account_backend"] = "supabase-client"
+                health["model"] = get_model_details()
+                self.send_json(200, health)
             return
         if parsed.path == "/kezloapi/v1/connectivity":
             RUNTIME.reload_if_needed()
@@ -517,15 +547,20 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 "local_server": True,
                 "internet_connected": check_internet_connectivity(),
                 "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                "model": get_model_details(),
             })
             return
         if parsed.path == "/kezloapi/v1/knowledge/search":
             query = parse_qs(parsed.query).get("q", [""])[0]
-            self.send_json(200, KEZLO_API.search_knowledge(query))
+            result = KEZLO_API.search_knowledge(query)
+            if os.environ.get("VERCEL"):
+                result = {"query": result.get("query", query), "results": result.get("results", [])}
+            self.send_json(200, result)
             return
         if parsed.path == "/kezloapi/v1/tools/status":
-            self.send_json(200, KEZLO_API.tools.status())
+            if os.environ.get("VERCEL"):
+                self.send_json(200, {"planning": True, "debugging": True, "command_execution_enabled": False})
+            else:
+                self.send_json(200, KEZLO_API.tools.status())
             return
         if parsed.path == "/kezloapi/v1/tools/files":
             workspace_id = parse_qs(parsed.query).get("workspace_id", [""])[0]
@@ -535,6 +570,25 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 self.send_json(exc.status, {"error": str(exc)})
             return
         if parsed.path == "/kezloapi/v1/worksheet/status":
+            if os.environ.get("VERCEL"):
+                manifest_path = DATA_DIR / "worksheet" / "dataset_manifest.json"
+                try:
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    manifest = {}
+                sample_dir = DATA_DIR / "worksheet" / "sample_pages"
+                sample_count = len(list(sample_dir.glob("worksheet_*.jpg"))) if sample_dir.exists() else 0
+                self.send_json(200, {
+                    "available": True,
+                    "image_preprocessing": True,
+                    "math_solver_available": True,
+                    "math_training_examples": int(manifest.get("math_rows", 0)),
+                    "math_ocr_training_examples": int(manifest.get("math_ocr_rows", 0)),
+                    "sample_worksheet_pages": sample_count,
+                    "web_research_available": True,
+                    "hosted_ai_api": False,
+                })
+                return
             try:
                 from ocr.reader import OCR_CHECKPOINT, _load_model
                 from worksheet.router import MODEL_PATH
@@ -572,6 +626,9 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 })
             return
         if parsed.path == "/kezloapi/v1/ocr/status":
+            if os.environ.get("VERCEL"):
+                self.send_json(200, {"available": False})
+                return
             try:
                 from ocr.reader import OCR_CHECKPOINT, _load_model
                 model, metadata = _load_model()
@@ -618,9 +675,7 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
             self.send_json(200, {
                 "id": f"kezlo-{int(time.time())}",
                 "object": "text_completion",
-                "model": "kezlo-local",
                 "choices": [{"text": result["text"], "index": 0, "finish_reason": "stop"}],
-                "api": "KezloAPI",
             })
             return
 
@@ -629,7 +684,11 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache, no-transform")
         self.send_header("X-Accel-Buffering", "no")
         self.send_header("Connection", "keep-alive")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        allowed_origin = self._cors_origin()
+        if allowed_origin:
+            self.send_header("Access-Control-Allow-Origin", allowed_origin)
+            self.send_header("Vary", "Origin")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
         try:
@@ -685,10 +744,45 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": "Request body must be a JSON object."})
             return
 
+        if parsed.path == "/kezloapi/v1/clone-website":
+            website_url = str(body.get("url", "")).strip()[:2048]
+            if not website_url:
+                self.send_json(400, {"error": "Enter a website URL."})
+                return
+            try:
+                clone_mode = str(body.get("mode", "hosted")).strip().lower()
+                if clone_mode == "browser":
+                    if os.environ.get("KEZLO_ENABLE_BROWSER_CLONE") != "1":
+                        self.send_json(400, {"error": "Full browser cloning is available when Kezlo is running locally with Chromium installed. See BROWSER_CLONING.md."})
+                        return
+                    from browser_website_cloner import clone_with_browser
+                    result = clone_with_browser(website_url)
+                else:
+                    from website_cloner import clone_public_website
+                    result = clone_public_website(website_url)
+                self.send_json(200, {"ok": True, **result})
+            except CloneError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception:
+                self.send_json(502, {"error": "The website could not be exported. It may block automated requests."})
+            return
+
         if parsed.path in {"/api/v1/search", "/kezloapi/v1/search"}:
             query = str(body.get("query", "")).strip()
             result = web_scavenge(query)
             self.send_json(200, {"result": result})
+            return
+
+        if parsed.path == "/kezloapi/v1/weather":
+            location = str(body.get("location", "")).strip()[:120]
+            if not location:
+                self.send_json(400, {"ok": False, "error": "A city or ZIP code is required."})
+                return
+            try:
+                from web_search.weather import scrape_weather
+                self.send_json(200, scrape_weather(location))
+            except Exception:
+                self.send_json(502, {"ok": False, "error": "Weather.com could not be read right now."})
             return
 
         if parsed.path == "/kezloapi/v1/knowledge/search":
@@ -697,11 +791,17 @@ class KezloHTTPHandler(SimpleHTTPRequestHandler):
                 top_k = int(body.get("top_k", 5))
             except (TypeError, ValueError):
                 top_k = 5
-            self.send_json(200, KEZLO_API.search_knowledge(query, top_k))
+            result = KEZLO_API.search_knowledge(query, top_k)
+            if os.environ.get("VERCEL"):
+                result = {"query": result.get("query", query), "results": result.get("results", [])}
+            self.send_json(200, result)
             return
 
         if parsed.path == "/kezloapi/v1/knowledge/reindex":
-            self.send_json(200, {"knowledge": KEZLO_API.reindex_knowledge()})
+            if os.environ.get("VERCEL"):
+                self.send_json(403, {"error": "This operation is not available on the hosted service."})
+            else:
+                self.send_json(200, {"knowledge": KEZLO_API.reindex_knowledge()})
             return
 
         if parsed.path == "/kezloapi/v1/tools/plan":

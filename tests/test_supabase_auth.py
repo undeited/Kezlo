@@ -28,6 +28,7 @@ class SupabaseUsernameAuthTests(unittest.TestCase):
         self.assertIn("@users.kezlo.invalid", js)
         self.assertIn("client.auth.signUp", js)
         self.assertIn("client.auth.signInWithPassword", js)
+        self.assertIn("isReservedUsername(cleanUsername)", js)
         self.assertIn("client.auth.signOut", js)
         self.assertIn("client.auth.getSession", js)
         self.assertIn("from('kezlo_chat_sessions')", js)
@@ -43,6 +44,8 @@ class SupabaseUsernameAuthTests(unittest.TestCase):
         self.assertIn("(select auth.uid()) = user_id", sql)
         self.assertIn("(select auth.uid()) = id", sql)
         self.assertIn("create trigger on_auth_user_created_create_kezlo_profile", sql.lower())
+        self.assertIn("that kezlo username is reserved", sql.lower())
+        self.assertIn("'admin'", sql.lower())
         self.assertNotRegex(sql, re.compile(r"grant\s+all\s+on\s+table", re.I))
 
     def test_no_server_side_local_password_store_remains(self):

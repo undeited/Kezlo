@@ -331,10 +331,8 @@ class KezloTools:
             created.append({"path": relative_path, "bytes": len(content.encode("utf-8"))})
         return {
             "ok": True,
-            "workspace_id": workspace_id,
             "created_files": created,
             "file_count": len(created),
-            "workspace_directory": str(workspace),
             "note": "Files were created inside Kezlo's application workspace, not elsewhere on the computer.",
         }
 
@@ -348,7 +346,7 @@ class KezloTools:
             if any(part.startswith(".") for part in Path(relative).parts):
                 continue
             files.append({"path": relative, "bytes": path.stat().st_size})
-        return {"workspace_id": workspace_id, "files": files, "file_count": len(files)}
+        return {"files": files, "file_count": len(files)}
 
     @staticmethod
     def _check_css(code: str) -> list[dict[str, Any]]:
@@ -478,7 +476,7 @@ class KezloTools:
         errors = [item for item in diagnostics if item["severity"] == "error"]
         return {
             "ok": not errors, "filename": target.name, "language": normalized_language,
-            "workspace_id": workspace_id, "saved": True, "diagnostics": diagnostics,
+            "saved": True, "diagnostics": diagnostics,
             "summary": f"Found {len(errors)} error(s) and {len(diagnostics) - len(errors)} other diagnostic(s)." if diagnostics else "No problems were found by the available syntax checker.",
             "execution": None,
             "execution_note": "Code execution is a separate, opt-in action and requires local approval.",
