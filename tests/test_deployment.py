@@ -132,6 +132,17 @@ class DeploymentConfigTests(unittest.TestCase):
         self.assertEqual(all_headers.get("x-frame-options"), "DENY")
         self.assertIn("microphone=()", all_headers.get("permissions-policy", ""))
 
+    def test_clone_website_validation_errors_are_returned_as_json(self):
+        head, body = self._dispatch_vercel_request(
+            "POST",
+            "/api?__kezlo_path=%2Fkezloapi%2Fv1%2Fclone-website",
+            {"url": "file:///etc/passwd", "mode": "hosted"},
+        )
+        payload = json.loads(body)
+        self.assertIn(b"400", head)
+        self.assertIn("error", payload)
+        self.assertIn("https://", payload["error"])
+
     def test_weather_route_requires_location_before_fetching(self):
         head, body = self._dispatch_vercel_request(
             "POST",

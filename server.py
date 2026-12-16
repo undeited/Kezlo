@@ -17,6 +17,7 @@ from web_search import web_scavenge
 from kezloapi import KezloAPI
 from kezloapi.tools import ToolError
 from supabase_storage import prepare_runtime_assets
+from website_cloner import CloneError
 
 try:
     import torch

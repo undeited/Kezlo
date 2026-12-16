@@ -262,8 +262,18 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url, mode: document.getElementById('cloneWebsiteMode')?.value || 'hosted' })
             });
-            const result = await response.json();
-            if (!response.ok || !result.ok || !result.zip_base64) throw new Error(result.error || 'Website export failed.');
+            const responseText = await response.text();
+            let result;
+            try {
+                result = responseText ? JSON.parse(responseText) : {};
+            } catch {
+                const fallback = responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+                const detail = fallback || 'The server returned a non-JSON response.';
+                throw new Error(`Website export failed (HTTP ${response.status}). ${detail}`);
+            }
+            if (!response.ok || !result.ok || !result.zip_base64) {
+                throw new Error(result.error || `Website export failed (HTTP ${response.status}).`);
+            }
             const binary = atob(result.zip_base64);
             const bytes = new Uint8Array(binary.length);
             for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
